@@ -72,11 +72,14 @@ class ActionPillButton extends StatelessWidget {
     final theme = Theme.of(context);
     final appColors = AppColors.of(context);
     final isLight = theme.brightness == Brightness.light;
+    final isDesktop = MediaQuery.sizeOf(context).width >= 720;
 
     return Semantics(
       button: true,
       enabled: onTap != null,
       label: label,
+      onTap: onTap,
+      excludeSemantics: true,
       child: Material(
         color: filled
             ? theme.colorScheme.primary.withValues(alpha: isLight ? 0.12 : 0.20)
@@ -87,7 +90,7 @@ class ActionPillButton extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(20),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 36),
+            constraints: BoxConstraints(minHeight: isDesktop ? 36 : 48),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
               decoration: BoxDecoration(

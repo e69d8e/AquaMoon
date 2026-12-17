@@ -40,8 +40,8 @@ class _QQMusicAuthDialogState extends ConsumerState<QQMusicAuthDialog> {
         ? config.uin.trim()
         : config.dissid.trim();
     _accountController = TextEditingController(text: initialAccountInput);
-    _cookieController = TextEditingController(text: config.cookie);
-    _showCookieSection = config.cookie.trim().isNotEmpty;
+    // 已保存的 Cookie 只用于提交，绝不回填到文本树；更换时从空输入框开始。
+    _cookieController = TextEditingController();
   }
 
   @override
@@ -52,8 +52,19 @@ class _QQMusicAuthDialogState extends ConsumerState<QQMusicAuthDialog> {
   }
 
   Future<void> _handleSaveAndSync() async {
+    final currentConfig = ref.read(qqMusicFavoritesProvider).config;
     final rawAccount = _accountController.text.trim();
-    final rawCookie = _cookieController.text.trim();
+    final hasSavedCookie = currentConfig.cookie.trim().isNotEmpty;
+    final rawCookie = _showCookieSection
+        ? _cookieController.text.trim()
+        : currentConfig.cookie;
+
+    if (hasSavedCookie && _showCookieSection && rawCookie.isEmpty) {
+      setState(() {
+        _inlineError = '请输入新的 Cookie，或取消更换以保留已保存的 Cookie';
+      });
+      return;
+    }
 
     final parsedInput = QQMusicConfig.parseAccountOrPlaylistInput(rawAccount);
     final cookieUin = QQMusicConfig.extractUinFromCookie(rawCookie);
@@ -81,7 +92,6 @@ class _QQMusicAuthDialogState extends ConsumerState<QQMusicAuthDialog> {
       _inlineError = null;
     });
 
-    final currentConfig = ref.read(qqMusicFavoritesProvider).config;
     // 如果切换了 QQ 号且未显式指定新 dissid，清空旧 dissid 以便重新解析
     final resolvedDissid = dissid.isNotEmpty
         ? dissid
@@ -118,6 +128,22 @@ class _QQMusicAuthDialogState extends ConsumerState<QQMusicAuthDialog> {
     }
   }
 
+  void _showCookieEditor() {
+    setState(() {
+      _showCookieSection = true;
+      _cookieController.clear();
+      _inlineError = null;
+    });
+  }
+
+  void _hideCookieEditor() {
+    setState(() {
+      _showCookieSection = false;
+      _cookieController.clear();
+      _inlineError = null;
+    });
+  }
+
   Future<void> _handleUnbind() async {
     final confirmed = await showDestructiveConfirmDialog(
       context,
@@ -137,6 +163,7 @@ class _QQMusicAuthDialogState extends ConsumerState<QQMusicAuthDialog> {
     final theme = Theme.of(context);
     final appColors = AppColors.of(context);
     final qqState = ref.watch(qqMusicFavoritesProvider);
+    final hasSavedCookie = qqState.config.cookie.trim().isNotEmpty;
 
     return AlertDialog(
       title: Row(
@@ -214,9 +241,7 @@ class _QQMusicAuthDialogState extends ConsumerState<QQMusicAuthDialog> {
                   hintText: '例如：12345678 或粘贴「我喜欢」分享链接',
                   hintStyle: TextStyle(
                     fontSize: 13,
-                    color: theme.colorScheme.onSurfaceVariant.withValues(
-                      alpha: 0.65,
-                    ),
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                   prefixIcon: const Icon(Icons.person_search_rounded, size: 20),
                   isDense: true,
@@ -247,18 +272,26 @@ class _QQMusicAuthDialogState extends ConsumerState<QQMusicAuthDialog> {
               // Collapsible Cookie Credentials Section
               InkWell(
                 borderRadius: BorderRadius.circular(8),
-                onTap: () {
-                  setState(() {
-                    _showCookieSection = !_showCookieSection;
-                  });
-                },
+                onTap: _isSubmitting || (hasSavedCookie && !_showCookieSection)
+                    ? null
+                    : () {
+                        setState(() {
+                          _showCookieSection = !_showCookieSection;
+                          if (!_showCookieSection) {
+                            _cookieController.clear();
+                          }
+                          _inlineError = null;
+                        });
+                      },
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Icon(
-                        _showCookieSection
+                        hasSavedCookie && !_showCookieSection
+                            ? Icons.lock_outline_rounded
+                            : _showCookieSection
                             ? Icons.expand_less_rounded
                             : Icons.expand_more_rounded,
                         size: 20,
@@ -267,7 +300,9 @@ class _QQMusicAuthDialogState extends ConsumerState<QQMusicAuthDialog> {
                       const SizedBox(width: 4),
                       Expanded(
                         child: Text(
-                          '配置 Cookie 凭证（可选 · 解锁私密歌单 / VIP音质 / 云端红心同步）',
+                          hasSavedCookie && !_showCookieSection
+                              ? 'Cookie 凭证已保存（内容不回显）'
+                              : '配置 Cookie 凭证（可选 · 解锁私密歌单 / VIP音质 / 云端红心同步）',
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
@@ -280,8 +315,38 @@ class _QQMusicAuthDialogState extends ConsumerState<QQMusicAuthDialog> {
                 ),
               ),
 
+              if (hasSavedCookie && !_showCookieSection)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '保存并同步时将继续使用原 Cookie。',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _isSubmitting ? null : _showCookieEditor,
+                        child: const Text('更换 Cookie'),
+                      ),
+                    ],
+                  ),
+                ),
+
               if (_showCookieSection) ...[
                 const SizedBox(height: 8),
+                if (hasSavedCookie)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: _isSubmitting ? null : _hideCookieEditor,
+                      child: const Text('取消更换'),
+                    ),
+                  ),
                 ValueListenableBuilder<TextEditingValue>(
                   valueListenable: _cookieController,
                   builder: (context, value, _) {
@@ -304,8 +369,7 @@ class _QQMusicAuthDialogState extends ConsumerState<QQMusicAuthDialog> {
                             hintText: '粘贴网页版 y.qq.com 的 Cookie（包含 uin=...; qqmusic_key=... 或 qm_keyst=...）',
                             hintStyle: TextStyle(
                               fontSize: 12,
-                              color: theme.colorScheme.onSurfaceVariant
-                                  .withValues(alpha: 0.6),
+                              color: theme.colorScheme.onSurfaceVariant,
                             ),
                             isDense: true,
                             filled: true,

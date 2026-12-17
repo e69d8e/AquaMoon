@@ -37,6 +37,7 @@ class _AllSongsTabState extends ConsumerState<AllSongsTab>
   late final CurvedAnimation _searchBarAnimation;
   bool _searchCollapsed = false;
   double _lastScrollOffset = 0;
+  bool _isLocating = false;
 
   bool get _selectionMode => _inSelectionMode;
 
@@ -62,7 +63,8 @@ class _AllSongsTabState extends ConsumerState<AllSongsTab>
     _lastScrollOffset = offset;
 
     // 多选模式下顶部换成操作栏，搜索框本就不可见，不参与折叠。
-    if (_selectionMode) return;
+    // 定位滚动会改变列表位置，但不能同时折叠搜索栏、改变视口中心。
+    if (_selectionMode || _isLocating) return;
 
     if (offset <= 12) {
       _setSearchCollapsed(false);
@@ -230,6 +232,9 @@ class _AllSongsTabState extends ConsumerState<AllSongsTab>
   Widget _buildSelectionBar(BuildContext context, List<Song> songs) {
     final theme = Theme.of(context);
     final appColors = AppColors.of(context);
+    final controlTargetSize = MediaQuery.sizeOf(context).width >= 720
+        ? 40.0
+        : 48.0;
     final selectedCount = _selectedIds.length;
     final selectedSongs = songs
         .where((s) => _selectedIds.contains(s.id))
@@ -260,7 +265,10 @@ class _AllSongsTabState extends ConsumerState<AllSongsTab>
               IconButton(
                 icon: const Icon(Icons.close_rounded, size: 20),
                 tooltip: '退出多选',
-                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                constraints: BoxConstraints(
+                  minWidth: controlTargetSize,
+                  minHeight: controlTargetSize,
+                ),
                 onPressed: _exitSelectionMode,
               ),
               Text(
@@ -275,7 +283,10 @@ class _AllSongsTabState extends ConsumerState<AllSongsTab>
               IconButton(
                 icon: const Icon(Icons.select_all_rounded, size: 20),
                 tooltip: '全选',
-                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                constraints: BoxConstraints(
+                  minWidth: controlTargetSize,
+                  minHeight: controlTargetSize,
+                ),
                 onPressed: songs.isEmpty ? null : () => _selectAll(songs),
               ),
             ],
@@ -292,7 +303,10 @@ class _AllSongsTabState extends ConsumerState<AllSongsTab>
                   color: allFavorite ? null : appColors.favorite,
                 ),
                 tooltip: allFavorite ? '批量取消收藏' : '批量收藏',
-                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                constraints: BoxConstraints(
+                  minWidth: controlTargetSize,
+                  minHeight: controlTargetSize,
+                ),
                 onPressed: selectedSongs.isEmpty
                     ? null
                     : () => _batchFavorite(songs, !allFavorite),
@@ -300,7 +314,10 @@ class _AllSongsTabState extends ConsumerState<AllSongsTab>
               IconButton(
                 icon: const Icon(Icons.playlist_add_rounded, size: 20),
                 tooltip: '添加到歌单',
-                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                constraints: BoxConstraints(
+                  minWidth: controlTargetSize,
+                  minHeight: controlTargetSize,
+                ),
                 onPressed: selectedSongs.isEmpty ? null : _batchAddToPlaylist,
               ),
               IconButton(
@@ -310,7 +327,10 @@ class _AllSongsTabState extends ConsumerState<AllSongsTab>
                   color: theme.colorScheme.error,
                 ),
                 tooltip: '从曲库移除',
-                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                constraints: BoxConstraints(
+                  minWidth: controlTargetSize,
+                  minHeight: controlTargetSize,
+                ),
                 onPressed: selectedSongs.isEmpty ? null : () => _batchDelete(songs),
               ),
             ],
@@ -320,10 +340,13 @@ class _AllSongsTabState extends ConsumerState<AllSongsTab>
     );
   }
 
-  void _scrollToCurrentPlaying(String currentSongId, List<Song> songs) {
+  Future<void> _scrollToCurrentPlaying(
+    String currentSongId,
+    List<Song> songs,
+  ) async {
     final index = songs.indexWhere((s) => s.id == currentSongId);
     if (index >= 0 && _scrollController.hasClients) {
-      const itemHeight = 58.0;
+      final itemHeight = SongTile.listItemExtent(context);
       final viewportHeight = _scrollController.position.viewportDimension;
       final targetOffset =
           (index * itemHeight) - (viewportHeight / 2) + (itemHeight / 2);
@@ -332,17 +355,22 @@ class _AllSongsTabState extends ConsumerState<AllSongsTab>
         _scrollController.position.maxScrollExtent,
       );
 
-      _scrollController.animateTo(
-        clamped,
-        duration: const Duration(milliseconds: 450),
-        curve: Curves.easeOutCubic,
-      );
-
       AppToast.show(
         context,
         '已定位至第 ${index + 1} 首: ${songs[index].title}',
         icon: Icons.my_location_rounded,
       );
+
+      _isLocating = true;
+      try {
+        await _scrollController.animateTo(
+          clamped,
+          duration: const Duration(milliseconds: 450),
+          curve: Curves.easeOutCubic,
+        );
+      } finally {
+        _isLocating = false;
+      }
     }
   }
 
@@ -485,6 +513,9 @@ class _AllSongsTabState extends ConsumerState<AllSongsTab>
 
     final theme = Theme.of(context);
     final appColors = AppColors.of(context);
+    final quickActionHeight = MediaQuery.sizeOf(context).width >= 720
+        ? 36.0
+        : 48.0;
     final isCurrentSongInList =
         currentSongId != null && songs.any((s) => s.id == currentSongId);
 
@@ -707,8 +738,8 @@ class _AllSongsTabState extends ConsumerState<AllSongsTab>
                                         !sortAscending;
                                   },
                                   child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      minHeight: 36,
+                                    constraints: BoxConstraints(
+                                      minHeight: quickActionHeight,
                                     ),
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(
@@ -817,6 +848,7 @@ class _AllSongsTabState extends ConsumerState<AllSongsTab>
                   onRefresh: _rescanLibrary,
                   child: ListView.builder(
                     controller: _scrollController,
+                    itemExtent: SongTile.listItemExtent(context),
                     // 底部留白 = 底部导航栏(MediaQuery 抬升量)+ 迷你播放器。
                     padding: EdgeInsets.only(
                       top: 2,

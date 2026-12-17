@@ -201,7 +201,9 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
     final isLight = theme.brightness == Brightness.light;
     final colorScheme = theme.colorScheme;
     final size = MediaQuery.sizeOf(context);
-    final isSplitStudio = size.width >= 720 && size.height >= 500;
+    final isSplitStudio =
+        (size.width >= 720 && size.height >= 500) ||
+        (size.width > size.height && size.height < 500);
 
     return CallbackShortcuts(
       bindings: {
@@ -212,66 +214,66 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
         autofocus: true,
         child: Scaffold(
           body: Stack(
-        children: [
-          // 三段式水墨宣纸渐变底幕
-          Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: const [0.0, 0.46, 1.0],
-                colors: appColors.playerGradient,
-              ),
-            ),
-          ),
-          // 柔和晕染光晕（跟随主题主色，随宽窄屏自适应定位）
-          Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
+            children: [
+              // 三段式水墨宣纸渐变底幕
+              Container(
                 decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: isSplitStudio
-                        ? const Alignment(-0.52, -0.15)
-                        : const Alignment(0.0, -0.32),
-                    radius: isSplitStudio ? 0.78 : 0.85,
-                    colors: [
-                      colorScheme.primary.withValues(
-                        alpha: isLight ? 0.09 : 0.14,
-                      ),
-                      Colors.transparent,
-                    ],
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0.0, 0.46, 1.0],
+                    colors: appColors.playerGradient,
                   ),
                 ),
               ),
-            ),
-          ),
-          SafeArea(
-            child: isSplitStudio
-                ? _buildSplitStudioLayout(
-                    context: context,
-                    song: song,
-                    isPlaying: isPlaying,
-                    isBuffering: isBuffering,
-                    playbackMode: playbackMode,
-                    screenSize: size,
-                  )
-                : _buildMobileLayout(
-                    context: context,
-                    song: song,
-                    isPlaying: isPlaying,
-                    isBuffering: isBuffering,
-                    playbackMode: playbackMode,
-                    screenSize: size,
+              // 柔和晕染光晕（跟随主题主色，随宽窄屏自适应定位）
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: isSplitStudio
+                            ? const Alignment(-0.52, -0.15)
+                            : const Alignment(0.0, -0.32),
+                        radius: isSplitStudio ? 0.78 : 0.85,
+                        colors: [
+                          colorScheme.primary.withValues(
+                            alpha: isLight ? 0.09 : 0.14,
+                          ),
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
                   ),
+                ),
+              ),
+              SafeArea(
+                child: isSplitStudio
+                    ? _buildSplitStudioLayout(
+                        context: context,
+                        song: song,
+                        isPlaying: isPlaying,
+                        isBuffering: isBuffering,
+                        playbackMode: playbackMode,
+                        screenSize: size,
+                      )
+                    : _buildMobileLayout(
+                        context: context,
+                        song: song,
+                        isPlaying: isPlaying,
+                        isBuffering: isBuffering,
+                        playbackMode: playbackMode,
+                        screenSize: size,
+                      ),
+              ),
+            ],
           ),
-        ],
-      ),
         ),
       ),
     );
   }
 
-  /// 桌面/平板分栏播放舞台：左侧封面与播控，右侧常驻水墨渐隐滚动歌词。
+  /// 桌面/平板与低高度手机横屏分栏舞台：左侧封面播控可紧凑滚动，右侧常驻歌词。
   Widget _buildSplitStudioLayout({
     required BuildContext context,
     required Song song,
@@ -281,10 +283,63 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
     required Size screenSize,
   }) {
     final theme = Theme.of(context);
-    final coverSize = min(
-      min(screenSize.width * 0.30, screenSize.height * 0.42),
-      320.0,
-    ).clamp(180.0, 320.0);
+    final isCompact = screenSize.height < 500;
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final coverSize = isCompact
+        ? min(
+            min(screenSize.width * 0.24, screenSize.height * 0.24),
+            160.0,
+          ).clamp(96.0, 160.0)
+        : min(
+            min(screenSize.width * 0.30, screenSize.height * 0.42),
+            320.0,
+          ).clamp(180.0, 320.0);
+
+    final artwork = _buildArtworkFrame(
+      context,
+      song: song,
+      size: coverSize,
+      isPlaying: isPlaying,
+    );
+    final playbackControls = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: coverSize + 40),
+          child: _buildTrackMetaRow(context, song),
+        ),
+        SizedBox(height: isCompact ? 6 : 14),
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: isCompact
+                ? max(coverSize + 88, 220.0 * textScale)
+                : coverSize + 88,
+          ),
+          child: const _FullPlayerProgressBar(),
+        ),
+        const _SleepTimerChip(),
+        SizedBox(height: isCompact ? 4 : 12),
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: isCompact ? max(coverSize + 56, 280.0) : coverSize + 56,
+          ),
+          child: _buildControlsRow(
+            context,
+            isPlaying: isPlaying,
+            isBuffering: isBuffering,
+            playbackMode: playbackMode,
+          ),
+        ),
+      ],
+    );
+    final playerColumn = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        artwork,
+        SizedBox(height: isCompact ? 10 : 28),
+        playbackControls,
+      ],
+    );
 
     return Column(
       children: [
@@ -325,50 +380,43 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1120),
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 32,
-                  vertical: 12,
+                padding: EdgeInsets.symmetric(
+                  horizontal: isCompact ? 24 : 32,
+                  vertical: isCompact ? 8 : 12,
                 ),
                 child: Row(
                   children: [
                     Expanded(
-                      flex: 5,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          _buildArtworkFrame(
-                            context,
-                            song: song,
-                            size: coverSize,
-                            isPlaying: isPlaying,
-                          ),
-                          const SizedBox(height: 28),
-                          ConstrainedBox(
-                            constraints: BoxConstraints(maxWidth: coverSize + 40),
-                            child: _buildTrackMetaRow(context, song),
-                          ),
-                          const SizedBox(height: 14),
-                          ConstrainedBox(
-                            constraints: BoxConstraints(maxWidth: coverSize + 88),
-                            child: const _FullPlayerProgressBar(),
-                          ),
-                          const _SleepTimerChip(),
-                          const SizedBox(height: 12),
-                          ConstrainedBox(
-                            constraints: BoxConstraints(maxWidth: coverSize + 56),
-                            child: _buildControlsRow(
-                              context,
-                              isPlaying: isPlaying,
-                              isBuffering: isBuffering,
-                              playbackMode: playbackMode,
-                            ),
-                          ),
-                        ],
-                      ),
+                      flex: isCompact && screenSize.width < 720 ? 6 : 5,
+                      child: isCompact
+                          ? Column(
+                              children: [
+                                Expanded(
+                                  child: LayoutBuilder(
+                                    builder: (context, constraints) {
+                                      return SingleChildScrollView(
+                                        child: ConstrainedBox(
+                                          constraints: BoxConstraints(
+                                            minHeight:
+                                                constraints.maxHeight.isFinite
+                                                ? constraints.maxHeight
+                                                : 0,
+                                          ),
+                                          child: artwork,
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                                SizedBox(height: isCompact ? 10 : 28),
+                                playbackControls,
+                              ],
+                            )
+                          : playerColumn,
                     ),
-                    const SizedBox(width: 28),
+                    SizedBox(width: isCompact ? 20 : 28),
                     Expanded(
-                      flex: 6,
+                      flex: isCompact && screenSize.width < 720 ? 5 : 6,
                       child: LyricsView(song: song),
                     ),
                   ],
@@ -896,11 +944,7 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
   Widget _buildMoreMenuButton(BuildContext context, Song song) {
     final secondaryTextColor = Theme.of(context).colorScheme.onSurfaceVariant;
     return PopupMenuButton<String>(
-      icon: Icon(
-        Icons.more_vert_rounded,
-        size: 22,
-        color: secondaryTextColor,
-      ),
+      icon: Icon(Icons.more_vert_rounded, size: 22, color: secondaryTextColor),
       tooltip: '更多操作与下载',
       onSelected: (action) async {
         switch (action) {
@@ -973,8 +1017,9 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
           case 'global_online_search':
             Navigator.of(context).push(
               MaterialPageRoute(
-                builder: (_) =>
-                    OnlineSearchPage(initialQuery: '${song.title} ${song.artist}'),
+                builder: (_) => OnlineSearchPage(
+                  initialQuery: '${song.title} ${song.artist}',
+                ),
               ),
             );
             break;
@@ -1131,62 +1176,65 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
                         ],
                       ),
                       const Divider(height: 1),
-                    ...List.generate(options.length, (i) {
-                      final option = options[i];
-                      return ListTile(
-                        leading: const Icon(Icons.timelapse_rounded, size: 20),
-                        title: Text(
-                          option.label,
-                          style: const TextStyle(fontSize: 14),
-                        ),
-                        onTap: () {
-                          ref
-                              .read(audioControllerProvider)
-                              .startSleepTimer(option.duration);
-                          Navigator.pop(sheetContext);
-                          AppToast.show(
-                            context,
-                            '将在${option.label}后停止播放',
-                            icon: Icons.bedtime_outlined,
-                          );
-                        },
-                      );
-                    }),
-                    ListTile(
-                      enabled: remaining != null,
-                      leading: Icon(
-                        Icons.cancel_outlined,
-                        size: 20,
-                        color: remaining != null
-                            ? theme.colorScheme.error
-                            : null,
-                      ),
-                      title: Text(
-                        '关闭定时器',
-                        style: TextStyle(
-                          fontSize: 14,
+                      ...List.generate(options.length, (i) {
+                        final option = options[i];
+                        return ListTile(
+                          leading: const Icon(
+                            Icons.timelapse_rounded,
+                            size: 20,
+                          ),
+                          title: Text(
+                            option.label,
+                            style: const TextStyle(fontSize: 14),
+                          ),
+                          onTap: () {
+                            ref
+                                .read(audioControllerProvider)
+                                .startSleepTimer(option.duration);
+                            Navigator.pop(sheetContext);
+                            AppToast.show(
+                              context,
+                              '将在${option.label}后停止播放',
+                              icon: Icons.bedtime_outlined,
+                            );
+                          },
+                        );
+                      }),
+                      ListTile(
+                        enabled: remaining != null,
+                        leading: Icon(
+                          Icons.cancel_outlined,
+                          size: 20,
                           color: remaining != null
                               ? theme.colorScheme.error
                               : null,
                         ),
+                        title: Text(
+                          '关闭定时器',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: remaining != null
+                                ? theme.colorScheme.error
+                                : null,
+                          ),
+                        ),
+                        onTap: remaining == null
+                            ? null
+                            : () {
+                                ref
+                                    .read(audioControllerProvider)
+                                    .cancelSleepTimer();
+                                Navigator.pop(sheetContext);
+                                AppToast.show(
+                                  context,
+                                  '已关闭睡眠定时器',
+                                  icon: Icons.cancel_outlined,
+                                );
+                              },
                       ),
-                      onTap: remaining == null
-                          ? null
-                          : () {
-                              ref
-                                  .read(audioControllerProvider)
-                                  .cancelSleepTimer();
-                              Navigator.pop(sheetContext);
-                              AppToast.show(
-                                context,
-                                '已关闭睡眠定时器',
-                                icon: Icons.cancel_outlined,
-                              );
-                            },
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                ),
+                      const SizedBox(height: 8),
+                    ],
+                  ),
                 );
               },
             ),
@@ -1244,11 +1292,11 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
                               : () async {
                                   final confirmed =
                                       await showDestructiveConfirmDialog(
-                                    context,
-                                    title: '清空播放队列？',
-                                    message: '将移除队列中的全部歌曲并停止播放，此操作不可撤销。',
-                                    confirmLabel: '清空',
-                                  );
+                                        context,
+                                        title: '清空播放队列？',
+                                        message: '将移除队列中的全部歌曲并停止播放，此操作不可撤销。',
+                                        confirmLabel: '清空',
+                                      );
                                   if (confirmed && context.mounted) {
                                     ref
                                         .read(audioControllerProvider)
@@ -1466,8 +1514,8 @@ class _FullPlayerLyricPreview extends ConsumerWidget {
     String? nextLyricText;
 
     if (lyricsState.lines.isNotEmpty) {
-      final resolvedIndex = activeLyricIndex >= 0 &&
-              activeLyricIndex < lyricsState.lines.length
+      final resolvedIndex =
+          activeLyricIndex >= 0 && activeLyricIndex < lyricsState.lines.length
           ? activeLyricIndex
           : 0;
       activeLyricText = lyricsState.lines[resolvedIndex].text;

@@ -70,20 +70,18 @@ class DebouncedSearchFieldState extends State<DebouncedSearchField> {
           controller: _controller,
           focusNode: _focusNode,
           textInputAction: TextInputAction.search,
-          style: TextStyle(
-            fontSize: 13.5,
-            color: theme.colorScheme.onSurface,
-          ),
+          style: TextStyle(fontSize: 13.5, color: theme.colorScheme.onSurface),
           decoration: InputDecoration(
             hintText: widget.hintText,
             hintStyle: TextStyle(
               fontSize: 13,
-              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.85),
+              // 半透明文字与半透明底色叠加后会低于 WCAG AA 对比度。
+              color: theme.colorScheme.onSurfaceVariant,
             ),
             prefixIcon: Icon(
               Icons.search_rounded,
               size: 18,
-              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.85),
+              color: theme.colorScheme.onSurfaceVariant,
             ),
             // 收紧左侧图标留白，同时确保右侧清除按钮保持 44x40 触控热区。
             prefixIconConstraints: const BoxConstraints(
@@ -179,10 +177,7 @@ class SongSearchEmptyState extends StatelessWidget {
         if (onSecondaryAction != null && secondaryLabel != null)
           FilledButton.icon(
             onPressed: onSecondaryAction,
-            icon: Icon(
-              secondaryIcon ?? Icons.cloud_download_rounded,
-              size: 18,
-            ),
+            icon: Icon(secondaryIcon ?? Icons.cloud_download_rounded, size: 18),
             label: Text(secondaryLabel!),
           ),
       ],

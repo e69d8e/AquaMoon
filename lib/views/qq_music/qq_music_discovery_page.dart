@@ -693,7 +693,13 @@ class _QQMusicDiscoveryPageState extends ConsumerState<QQMusicDiscoveryPage> {
         Expanded(
           child: ListView.separated(
             controller: _scrollController,
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 40),
+            // 列表本身未包 SafeArea；同时避开系统底部区域和悬浮 MiniPlayer。
+            padding: EdgeInsets.fromLTRB(
+              12,
+              4,
+              12,
+              MediaQuery.paddingOf(context).bottom + 104,
+            ),
             itemCount: state.songs.length + 1,
             separatorBuilder: (context, index) => const SizedBox(height: 2),
             itemBuilder: (context, index) {

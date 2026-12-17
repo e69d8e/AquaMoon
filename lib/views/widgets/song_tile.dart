@@ -20,6 +20,12 @@ import 'song_artwork.dart';
 import 'ui_helpers.dart';
 
 class SongTile extends ConsumerWidget {
+  /// AllSongsTab 的固定行高与“定位当前播放”共用这个值，避免长列表累计误差。
+  static double listItemExtent(BuildContext context) {
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    return 60 * (textScale < 1.0 ? 1.0 : textScale);
+  }
+
   final Song song;
   final List<Song>? contextQueue;
   final int? index;
