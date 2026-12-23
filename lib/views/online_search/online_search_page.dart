@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/source_colors.dart';
 import '../../core/utils/app_toast.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/song.dart';
@@ -107,21 +108,6 @@ class _OnlineSearchPageState extends ConsumerState<OnlineSearchPage> {
           _errorMessage = '检索失败，请检查网络连接后重试';
         });
       }
-    }
-  }
-
-  Color _getSourceColor(String source) {
-    switch (source) {
-      case 'QQ音乐':
-        return const Color(0xFF07C160);
-      case '网易云音乐':
-        return const Color(0xFFE60026);
-      case 'Apple Music':
-        return const Color(0xFF007AFF);
-      case 'LRCLIB':
-        return const Color(0xFF8A2BE2);
-      default:
-        return Colors.blueGrey;
     }
   }
 
@@ -414,7 +400,7 @@ class _OnlineSearchPageState extends ConsumerState<OnlineSearchPage> {
                   child: Row(
                     children: _platforms.map((p) {
                       final isSelected = _selectedPlatform == p;
-                      final sourceColor = _getSourceColor(p);
+                      final sourceColor = onlineSourceColor(p);
                       return Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: FilterChip(
@@ -552,7 +538,7 @@ class _OnlineSearchPageState extends ConsumerState<OnlineSearchPage> {
             separatorBuilder: (context, index) => const SizedBox(height: 8),
             itemBuilder: (context, index) {
               final item = _results[index];
-              final sourceColor = _getSourceColor(item.source);
+              final sourceColor = onlineSourceColor(item.source);
 
               return Card(
                 elevation: 0,

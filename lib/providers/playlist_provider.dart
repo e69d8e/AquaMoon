@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../core/utils/song_order.dart';
+import '../core/utils/song_query.dart';
 import '../models/playlist.dart';
 import '../models/song.dart';
 import '../services/storage_service.dart';
@@ -183,14 +184,6 @@ final playlistNotifierProvider = StateNotifierProvider<PlaylistNotifier, List<Pl
   final storage = ref.watch(storageServiceProvider);
   return PlaylistNotifier(storage);
 });
-
-/// 歌曲列表通用关键词匹配：按标题、歌手、专辑进行大小写不敏感子串过滤。
-bool songMatchesQuery(Song song, String normalizedQuery) {
-  if (normalizedQuery.isEmpty) return true;
-  return song.title.toLowerCase().contains(normalizedQuery) ||
-      song.artist.toLowerCase().contains(normalizedQuery) ||
-      song.album.toLowerCase().contains(normalizedQuery);
-}
 
 final favoritesSearchQueryProvider = StateProvider<String>((ref) => '');
 

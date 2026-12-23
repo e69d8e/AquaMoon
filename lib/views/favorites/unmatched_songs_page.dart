@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/utils/song_query.dart';
 import '../../models/song.dart';
 import '../../providers/audio_provider.dart';
-import '../../providers/playlist_provider.dart';
 import '../../providers/qq_music_provider.dart';
 import '../online_search/online_search_page.dart';
 import '../player/mini_player.dart';

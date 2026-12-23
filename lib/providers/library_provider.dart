@@ -11,6 +11,7 @@ import 'package:uuid/uuid.dart';
 import '../core/audio/audio_player_handler.dart';
 import '../core/utils/metadata_extractor.dart';
 import '../core/utils/song_order.dart';
+import '../core/utils/song_query.dart';
 import '../models/song.dart';
 import '../services/online_metadata_service.dart';
 import '../services/storage_service.dart';
@@ -1059,12 +1060,7 @@ final filteredSongsProvider = Provider<List<Song>>((ref) {
     final filtered = query.isEmpty
         ? songs
         : songs
-              .where(
-                (s) =>
-                    s.title.toLowerCase().contains(query) ||
-                    s.artist.toLowerCase().contains(query) ||
-                    s.album.toLowerCase().contains(query),
-              )
+              .where((s) => songMatchesQuery(s, query))
               .toList(growable: false);
     return applyManualSongOrder(filtered, manualOrder);
   }
@@ -1112,6 +1108,7 @@ final filteredSongsProvider = Provider<List<Song>>((ref) {
   ];
 
   if (query.isNotEmpty) {
+    // $2/$3/$4 are the pre-lowercased title/artist/album cached above.
     decorated = decorated
         .where(
           (d) =>

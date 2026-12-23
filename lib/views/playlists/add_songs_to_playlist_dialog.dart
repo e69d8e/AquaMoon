@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/app_toast.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/utils/song_query.dart';
 import '../../models/playlist.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/playlist_provider.dart';
@@ -53,14 +54,10 @@ class _AddSongsToPlaylistDialogState
         ? librarySongs
         : favoriteSongs;
 
-    final filteredSongs = _searchQuery.trim().isEmpty
+    final query = _searchQuery.trim().toLowerCase();
+    final filteredSongs = query.isEmpty
         ? sourceSongs
-        : sourceSongs.where((s) {
-            final q = _searchQuery.trim().toLowerCase();
-            return s.title.toLowerCase().contains(q) ||
-                s.artist.toLowerCase().contains(q) ||
-                s.album.toLowerCase().contains(q);
-          }).toList();
+        : sourceSongs.where((s) => songMatchesQuery(s, query)).toList();
 
     final currentSongIds = currentPlaylist.songIds.toSet();
 

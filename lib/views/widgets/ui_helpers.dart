@@ -140,6 +140,58 @@ class ActionPillButton extends StatelessWidget {
   }
 }
 
+/// 拖动排序模式下顶部的提示条：曲库页与收藏页共用。
+class ReorderModeBar extends StatelessWidget {
+  final VoidCallback onDone;
+
+  const ReorderModeBar({super.key, required this.onDone});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.primary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: theme.colorScheme.primary.withValues(alpha: 0.22),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.swap_vert_rounded,
+            size: 18,
+            color: theme.colorScheme.primary,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '拖动歌曲右侧手柄调整顺序',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: theme.colorScheme.primary,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: onDone,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 36),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+            ),
+            child: const Text('完成'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// 顶部工具条用的纯图标按钮：无填充背景、40×40 的紧凑热区，
 /// 文字语义只通过 tooltip 提供（曲库 / 收藏 / 首页工具条共用）。
 class TopBarIconButton extends StatelessWidget {

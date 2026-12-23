@@ -617,50 +617,6 @@ class _AllSongsTabState extends ConsumerState<AllSongsTab>
     );
   }
 
-  Widget _buildReorderBar(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.primary.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: theme.colorScheme.primary.withValues(alpha: 0.22),
-        ),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.swap_vert_rounded,
-            size: 18,
-            color: theme.colorScheme.primary,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              '拖动歌曲右侧手柄调整顺序',
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: theme.colorScheme.primary,
-              ),
-            ),
-          ),
-          TextButton(
-            onPressed: _exitReorderMode,
-            style: TextButton.styleFrom(
-              minimumSize: const Size(48, 36),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-            ),
-            child: const Text('完成'),
-          ),
-        ],
-      ),
-    );
-  }
-
   Future<void> _scrollToCurrentPlaying(
     String currentSongId,
     List<Song> songs,
@@ -856,7 +812,7 @@ class _AllSongsTabState extends ConsumerState<AllSongsTab>
           if (_selectionMode)
             _buildSelectionBar(context, songs)
           else if (_reorderMode)
-            _buildReorderBar(context)
+            ReorderModeBar(onDone: _exitReorderMode)
           else
             CollapsibleSection(
               animation: _searchBarAnimation,

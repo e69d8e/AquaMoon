@@ -196,7 +196,6 @@ class _HomePageState extends ConsumerState<HomePage>
   @override
   Widget build(BuildContext context) {
     final currentTab = ref.watch(currentTabProvider);
-    final unmatchedCount = _watchUnmatchedCount();
     final theme = Theme.of(context);
     final appColors = AppColors.of(context);
     final isDesktop = MediaQuery.sizeOf(context).width >= 720;
@@ -236,7 +235,6 @@ class _HomePageState extends ConsumerState<HomePage>
               _buildDesktopSidebar(
                 context: context,
                 currentTab: currentTab,
-                unmatchedCount: unmatchedCount,
               ),
               VerticalDivider(
                 thickness: 0.8,
@@ -413,8 +411,10 @@ class _HomePageState extends ConsumerState<HomePage>
   Widget _buildDesktopSidebar({
     required BuildContext context,
     required int currentTab,
-    required int unmatchedCount,
   }) {
+    // 只在桌面侧栏（存在「未匹配歌曲」入口）时才订阅未匹配数量，
+    // 避免移动端整个首页随 QQ 收藏变化而重建。
+    final unmatchedCount = _watchUnmatchedCount();
     final theme = Theme.of(context);
     final isLight = theme.brightness == Brightness.light;
 

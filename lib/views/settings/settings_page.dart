@@ -1376,13 +1376,14 @@ class _QQMusicDownloadCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final settings = ref.watch(qqMusicDownloadSettingsProvider);
-    final downloadState = ref.watch(qqMusicDownloadProvider);
+    // 只订阅「任务数量」，下载进度 tick 不再重建整张卡片。
+    final activeCount = ref.watch(
+      qqMusicDownloadProvider.select((s) => s.activeCount),
+    );
     final hasCookie = ref.watch(
       qqMusicFavoritesProvider.select((s) => s.config.hasCookie),
     );
-    final activeTasks = downloadState.activeTasks;
 
     return Card(
       child: Column(
@@ -1394,65 +1395,14 @@ class _QQMusicDownloadCard extends ConsumerWidget {
               style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
             ),
             subtitle: Text(
-              activeTasks.isEmpty
+              activeCount == 0
                   ? '保存到 ${settings.directoryLabel}'
-                  : '正在下载 ${activeTasks.length} 首 · 保存到 ${settings.directoryLabel}',
+                  : '正在下载 $activeCount 首 · 保存到 ${settings.directoryLabel}',
               maxLines: 2,
               style: const TextStyle(fontSize: 12, height: 1.35),
             ),
           ),
-          if (activeTasks.isNotEmpty) ...[
-            const Divider(height: 1, indent: 56),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-              child: Column(
-                children: [
-                  for (final task in activeTasks.take(3))
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  task.song.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                task.progress == null
-                                    ? '下载中'
-                                    : '${(task.progress! * 100).round()}%',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: theme.colorScheme.primary,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(3),
-                            child: LinearProgressIndicator(
-                              value: task.progress,
-                              minHeight: 3,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
+          const _QQMusicDownloadProgress(),
           const Divider(height: 1, indent: 56),
           ListTile(
             leading: const Icon(Icons.high_quality_rounded),
@@ -1597,6 +1547,76 @@ class _QQMusicDownloadCard extends ConsumerWidget {
       icon: Icons.folder_rounded,
       duration: const Duration(milliseconds: 2200),
       maxLines: 2,
+    );
+  }
+}
+
+/// 只负责绘制下载进度的小组件：单独订阅下载状态，
+/// 这样每秒的进度刷新只重建这几行进度条，而不是整张设置卡片。
+class _QQMusicDownloadProgress extends ConsumerWidget {
+  const _QQMusicDownloadProgress();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final activeTasks = ref.watch(
+      qqMusicDownloadProvider.select((s) => s.activeTasks),
+    );
+    if (activeTasks.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      children: [
+        const Divider(height: 1, indent: 56),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+          child: Column(
+            children: [
+              for (final task in activeTasks.take(3))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              task.song.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            task.progress == null
+                                ? '下载中'
+                                : '${(task.progress! * 100).round()}%',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: LinearProgressIndicator(
+                          value: task.progress,
+                          minHeight: 3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/source_colors.dart';
 import '../../core/utils/app_toast.dart';
+import '../../core/utils/formatters.dart';
 import '../../models/song.dart';
 import '../../providers/lyrics_provider.dart';
 import '../../services/file_export_service.dart';
@@ -335,27 +337,6 @@ class _OnlineCandidateSelectDialogState
     }
   }
 
-  String _formatDuration(Duration duration) {
-    final minutes = duration.inMinutes;
-    final seconds = duration.inSeconds % 60;
-    return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
-  }
-
-  Color _getSourceColor(String source) {
-    switch (source) {
-      case 'QQ音乐':
-        return const Color(0xFF07C160);
-      case '网易云音乐':
-        return const Color(0xFFE60026);
-      case 'Apple Music':
-        return const Color(0xFF007AFF);
-      case 'LRCLIB':
-        return const Color(0xFF8A2BE2);
-      default:
-        return Colors.blueGrey;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -444,7 +425,7 @@ class _OnlineCandidateSelectDialogState
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        '本地参考：${widget.song.title} · ${widget.song.artist} (时长: ${_formatDuration(widget.song.duration)})',
+                        '本地参考：${widget.song.title} · ${widget.song.artist} (时长: ${Formatters.formatDuration(widget.song.duration)})',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
@@ -577,7 +558,7 @@ class _OnlineCandidateSelectDialogState
                           final diffSec = item.durationDiffSeconds(
                             widget.song.duration,
                           );
-                          final sourceColor = _getSourceColor(item.source);
+                          final sourceColor = onlineSourceColor(item.source);
                           final hasSyncedLyrics = item.syncedLyrics != null;
                           final hasPlainLyrics = item.plainLyrics != null;
                           final isFetchingLyrics =
@@ -796,7 +777,7 @@ class _OnlineCandidateSelectDialogState
                                                       ),
                                                       const SizedBox(width: 3),
                                                       Text(
-                                                        '${_formatDuration(item.duration)} (偏差 ${diffSec}s)',
+                                                        '${Formatters.formatDuration(item.duration)} (偏差 ${diffSec}s)',
                                                         style: TextStyle(
                                                           fontSize: 11,
                                                           fontWeight:
