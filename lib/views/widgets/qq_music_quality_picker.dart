@@ -4,8 +4,8 @@ import '../../models/qq_music_discovery.dart';
 
 /// 弹出音质选择面板。
 ///
-/// 既用于「在线播放音质」，也用于单曲下载时的音质选择与设置页的默认下载
-/// 音质，三处共用同一份 [QQMusicStreamQuality] 定义与同一套文案，避免出现
+/// 既用于「在线播放音质」，也用于单曲 / 批量下载与设置页的默认下载音质，
+/// 各处共用同一份 [QQMusicStreamQuality] 定义与同一套文案，避免出现
 /// 「设置里选无损、下载时却悄悄降级」的困惑。
 Future<QQMusicStreamQuality?> showQQMusicQualityPicker(
   BuildContext context, {
@@ -166,14 +166,22 @@ class _QualityOption extends StatelessWidget {
         ),
       ),
       trailing: selected
-          ? Icon(Icons.check_rounded, size: 18, color: theme.colorScheme.primary)
+          ? Icon(
+              Icons.check_rounded,
+              size: 18,
+              color: theme.colorScheme.primary,
+            )
           : null,
     );
   }
 }
 
 class _Tag extends StatelessWidget {
-  const _Tag({required this.text, required this.color, required this.foreground});
+  const _Tag({
+    required this.text,
+    required this.color,
+    required this.foreground,
+  });
 
   final String text;
   final Color color;

@@ -497,5 +497,78 @@ void main() {
       expect(results.first.songCount, 12);
       expect(results.first.subtitle, contains('12 首'));
     });
+
+    test('专辑详情在畸形 Content-Type 与 UTF-8 响应下仍可解析', () async {
+      final client = MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        final album = body['album'] as Map<String, dynamic>;
+        final payload = album['method'] == 'GetAlbumDetail'
+            ? <String, Object>{
+                'code': 0,
+                'album': <String, Object>{
+                  'code': 0,
+                  'data': <String, Object>{
+                    'basicInfo': <String, Object>{'albumName': '十一月的萧邦'},
+                    'singer': <String, Object>{
+                      'singerList': <Object>[
+                        <String, Object>{'name': '周杰伦'},
+                      ],
+                    },
+                  },
+                },
+              }
+            : <String, Object>{
+                'code': 0,
+                'album': <String, Object>{
+                  'code': 0,
+                  'data': <String, Object>{
+                    'totalNum': 1,
+                    'songList': <Object>[
+                      <String, Object>{
+                        'songInfo': <String, Object>{
+                          'id': 999,
+                          'mid': '005night',
+                          'name': '夜曲',
+                          'interval': 227,
+                          'singer': <Object>[
+                            <String, Object>{'name': '周杰伦'},
+                          ],
+                          'album': <String, Object>{
+                            'name': '十一月的萧邦',
+                            'mid': '0024bjiL2aocxT',
+                          },
+                          'file': <String, Object>{'media_mid': '009night'},
+                          'pay': <String, Object>{'pay_play': 1},
+                        },
+                      },
+                    ],
+                  },
+                },
+              };
+        return http.Response.bytes(
+          utf8.encode(jsonEncode(payload)),
+          200,
+          // QQ 音乐 musicu 接口实际返回的头（末尾多分号），
+          // 曾导致 package:http 的 response.body 抛 SourceSpanFormatException。
+          headers: <String, String>{'content-type': 'text/plain; charset=utf-8;'},
+        );
+      });
+      final service = QQMusicDiscoveryService(client: client);
+      addTearDown(service.dispose);
+
+      const collection = QQMusicCollection(
+        id: '0024bjiL2aocxT',
+        kind: QQMusicCollectionKind.album,
+        title: 'QQ 音乐专辑',
+      );
+      final detail = await service.fetchCollectionDetail(collection);
+      expect(detail, isNotNull);
+      expect(detail!.collection.title, '十一月的萧邦');
+      expect(detail.collection.subtitle, '周杰伦');
+      expect(detail.songs, hasLength(1));
+      expect(detail.songs.first.title, '夜曲');
+      expect(detail.songs.first.artist, '周杰伦');
+      expect(detail.songs.first.album, '十一月的萧邦');
+    });
   });
 }

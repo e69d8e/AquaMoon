@@ -16,6 +16,7 @@ import '../../providers/qq_music_session_provider.dart';
 import '../../services/qq_music_discovery_service.dart';
 import '../player/mini_player.dart';
 import '../widgets/qq_music_auth_dialog.dart';
+import '../widgets/qq_music_batch_download_sheet.dart';
 import '../widgets/qq_music_quality_picker.dart';
 import '../widgets/song_artwork.dart';
 import '../widgets/ui_helpers.dart';
@@ -61,9 +62,9 @@ class _QQMusicDiscoveryPageState extends ConsumerState<QQMusicDiscoveryPage> {
       if (query.isNotEmpty) {
         _submit(query);
       } else {
-        ref.read(qqMusicDiscoveryProvider.notifier).setTab(
-              QQMusicDiscoveryTab.playlists,
-            );
+        ref
+            .read(qqMusicDiscoveryProvider.notifier)
+            .setTab(QQMusicDiscoveryTab.playlists);
       }
     });
   }
@@ -174,6 +175,58 @@ class _QQMusicDiscoveryPageState extends ConsumerState<QQMusicDiscoveryPage> {
     }
   }
 
+  /// 一次选择整批曲目与统一音质，复用全局串行队列，整批结束后统一汇总。
+  Future<void> _downloadBatch(Iterable<Song> source) async {
+    final songs = <Song>[];
+    final seen = <String>{};
+    for (final song in source) {
+      if (song.qqSongMid?.isNotEmpty != true) continue;
+      if (seen.add(QQMusicDownloadNotifier.keyFor(song))) songs.add(song);
+    }
+    if (songs.isEmpty) {
+      AppToast.show(context, '当前列表没有可下载的 QQ 音乐曲目');
+      return;
+    }
+
+    final settings = ref.read(qqMusicDownloadSettingsProvider);
+    final selection = await showQQMusicBatchDownloadSheet(
+      context,
+      songs: songs,
+      initialQuality: settings.quality,
+      directoryLabel: settings.directoryLabel,
+      hasCookie: _hasCookie,
+    );
+    if (selection == null || !mounted) return;
+
+    AppToast.show(
+      context,
+      '已提交 ${selection.songs.length} 首 · ${selection.quality.label}',
+      icon: Icons.download_for_offline_outlined,
+    );
+    final result = await ref
+        .read(qqMusicDownloadProvider.notifier)
+        .enqueueAll(selection.songs, quality: selection.quality);
+    if (!mounted) return;
+
+    final summary = StringBuffer('批量下载完成：成功 ${result.successCount} 首');
+    if (result.failedCount > 0) summary.write('，失败 ${result.failedCount} 首');
+    if (result.downgradedCount > 0) {
+      summary.write('，${result.downgradedCount} 首实际音质有降级');
+    }
+    if (result.failedCount == 0 && result.directory != null) {
+      summary.write('\n保存到 ${result.directory}');
+    }
+    AppToast.show(
+      context,
+      summary.toString(),
+      icon: result.failedCount == 0
+          ? Icons.download_done_rounded
+          : Icons.error_outline_rounded,
+      duration: const Duration(milliseconds: 4200),
+      maxLines: 3,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(qqMusicDiscoveryProvider);
@@ -246,9 +299,7 @@ class _QQMusicDiscoveryPageState extends ConsumerState<QQMusicDiscoveryPage> {
       child: Row(
         children: [
           Icon(
-            expired
-                ? Icons.error_outline_rounded
-                : Icons.schedule_rounded,
+            expired ? Icons.error_outline_rounded : Icons.schedule_rounded,
             size: 20,
             color: foreground,
           ),
@@ -332,10 +383,7 @@ class _QQMusicDiscoveryPageState extends ConsumerState<QQMusicDiscoveryPage> {
           FilledButton(
             onPressed: () => _submit(_searchController.text),
             style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 12,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
@@ -457,7 +505,12 @@ class _QQMusicDiscoveryPageState extends ConsumerState<QQMusicDiscoveryPage> {
                     : theme.colorScheme.onSurfaceVariant,
               ),
               const SizedBox(width: 10),
-              Expanded(child: Text(quality.label, style: const TextStyle(fontSize: 13))),
+              Expanded(
+                child: Text(
+                  quality.label,
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ),
               if (quality.requiresCookie) ...[
                 const SizedBox(width: 6),
                 Icon(
@@ -606,9 +659,9 @@ class _QQMusicDiscoveryPageState extends ConsumerState<QQMusicDiscoveryPage> {
               label: Text(tag, style: const TextStyle(fontSize: 12.5)),
               onPressed: () {
                 _searchController.text = tag;
-                notifier.setTab(QQMusicDiscoveryTab.songs).then(
-                      (_) => notifier.search(tag),
-                    );
+                notifier
+                    .setTab(QQMusicDiscoveryTab.songs)
+                    .then((_) => notifier.search(tag));
               },
             );
           }).toList(),
@@ -632,8 +685,11 @@ class _QQMusicDiscoveryPageState extends ConsumerState<QQMusicDiscoveryPage> {
               children: [
                 Row(
                   children: [
-                    Icon(Icons.link_rounded,
-                        size: 18, color: theme.colorScheme.primary),
+                    Icon(
+                      Icons.link_rounded,
+                      size: 18,
+                      color: theme.colorScheme.primary,
+                    ),
                     const SizedBox(width: 8),
                     const Text(
                       '粘贴分享链接',
@@ -671,7 +727,9 @@ class _QQMusicDiscoveryPageState extends ConsumerState<QQMusicDiscoveryPage> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-          child: Row(
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
                 '搜索结果 · ${state.songs.length} 首',
@@ -681,11 +739,23 @@ class _QQMusicDiscoveryPageState extends ConsumerState<QQMusicDiscoveryPage> {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
-              const Spacer(),
-              TextButton.icon(
-                onPressed: () => _play(state.songs.first, state.songs),
-                icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                label: const Text('播放全部'),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton.icon(
+                    onPressed: () => _downloadBatch(state.songs),
+                    icon: const Icon(
+                      Icons.download_for_offline_outlined,
+                      size: 18,
+                    ),
+                    label: const Text('批量下载'),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => _play(state.songs.first, state.songs),
+                    icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                    label: const Text('播放全部'),
+                  ),
+                ],
               ),
             ],
           ),
@@ -810,8 +880,8 @@ class _QQMusicDiscoveryPageState extends ConsumerState<QQMusicDiscoveryPage> {
                       song.artist.isEmpty
                           ? song.album
                           : (song.album.isEmpty
-                              ? song.artist
-                              : '${song.artist} · ${song.album}'),
+                                ? song.artist
+                                : '${song.artist} · ${song.album}'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -853,10 +923,7 @@ class _QQMusicDiscoveryPageState extends ConsumerState<QQMusicDiscoveryPage> {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
                 tooltip: '更多操作',
-                constraints: const BoxConstraints(
-                  minWidth: 40,
-                  minHeight: 40,
-                ),
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                 onPressed: () => _showSongActions(song, queue),
               ),
             ],
@@ -948,10 +1015,14 @@ class _QQMusicDiscoveryPageState extends ConsumerState<QQMusicDiscoveryPage> {
       builder: (context, constraints) {
         const horizontalPadding = 28.0;
         const crossSpacing = 12.0;
-        final availableWidth =
-            (constraints.maxWidth - horizontalPadding).clamp(160.0, 2000.0);
-        final columns =
-            (availableWidth / (180 + crossSpacing)).ceil().clamp(2, 8);
+        final availableWidth = (constraints.maxWidth - horizontalPadding).clamp(
+          160.0,
+          2000.0,
+        );
+        final columns = (availableWidth / (180 + crossSpacing)).ceil().clamp(
+          2,
+          8,
+        );
         final tileWidth =
             (availableWidth - crossSpacing * (columns - 1)) / columns;
         final textAreaHeight = 62.0 * textScale.clamp(1.0, 2.2);
@@ -1000,8 +1071,7 @@ class _QQMusicDiscoveryPageState extends ConsumerState<QQMusicDiscoveryPage> {
                 fit: StackFit.expand,
                 children: [
                   _buildCover(theme, collection),
-                  if (collection.badge != null &&
-                      collection.badge!.isNotEmpty)
+                  if (collection.badge != null && collection.badge!.isNotEmpty)
                     Positioned(
                       left: 8,
                       top: 8,
@@ -1081,9 +1151,8 @@ class _QQMusicDiscoveryPageState extends ConsumerState<QQMusicDiscoveryPage> {
       fit: BoxFit.cover,
       memCacheWidth: 320,
       memCacheHeight: 320,
-      placeholder: (context, url) => Container(
-        color: theme.colorScheme.surfaceContainerHighest,
-      ),
+      placeholder: (context, url) =>
+          Container(color: theme.colorScheme.surfaceContainerHighest),
       errorWidget: (context, url, error) => Container(
         color: theme.colorScheme.surfaceContainerHighest,
         child: Icon(
@@ -1129,8 +1198,8 @@ class _QQMusicDiscoveryPageState extends ConsumerState<QQMusicDiscoveryPage> {
     final subtitle = detailSubtitle.isNotEmpty
         ? detailSubtitle
         : (collection.subtitle.isNotEmpty
-            ? collection.subtitle
-            : _kindLabel(collection.kind));
+              ? collection.subtitle
+              : _kindLabel(collection.kind));
     final description = detail?.collection.description ?? '';
 
     return Column(
@@ -1211,16 +1280,28 @@ class _QQMusicDiscoveryPageState extends ConsumerState<QQMusicDiscoveryPage> {
         if (songs.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-            child: FilledButton.tonalIcon(
-              onPressed: () => _play(songs.first, songs),
-              icon: const Icon(Icons.play_arrow_rounded, size: 18),
-              label: const Text('播放全部'),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: () => _play(songs.first, songs),
+                  icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                  label: const Text('播放全部'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _downloadBatch(songs),
+                  icon: const Icon(
+                    Icons.download_for_offline_outlined,
+                    size: 18,
+                  ),
+                  label: const Text('批量下载'),
+                ),
+              ],
             ),
           ),
         const Divider(height: 1, thickness: 0.5),
-        Expanded(
-          child: _buildDetailBody(theme, state, notifier, songs),
-        ),
+        Expanded(child: _buildDetailBody(theme, state, notifier, songs)),
       ],
     );
   }
@@ -1303,10 +1384,7 @@ class _DiscoverySongDownloadTrailing extends ConsumerWidget {
             downloadTask.progress == null
                 ? '下载中'
                 : '${(downloadTask.progress! * 100).round()}%',
-            style: TextStyle(
-              fontSize: 11.5,
-              color: theme.colorScheme.primary,
-            ),
+            style: TextStyle(fontSize: 11.5, color: theme.colorScheme.primary),
           ),
         ],
       );

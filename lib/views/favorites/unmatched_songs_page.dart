@@ -214,25 +214,21 @@ class _UnmatchedSongsPageState extends ConsumerState<UnmatchedSongsPage> {
                             },
                             secondaryLabel: '全网在线检索「$trimmedQuery」',
                           )
-                        : RefreshIndicator(
-                            onRefresh: () => triggerQQMusicSync(context, ref),
-                            child: ListView.builder(
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              padding: EdgeInsets.only(
-                                bottom: MediaQuery.paddingOf(context).bottom + 104,
-                              ),
-                              itemCount: filtered.length,
-                              itemBuilder: (context, index) {
-                                final song = filtered[index];
-                                return SongTile(
-                                  song: song,
-                                  contextQueue: filtered,
-                                  index: index,
-                                  showQuickLinkAction: true,
-                                );
-                              },
-                            ),
+                        : ListView.builder(
+                          padding: EdgeInsets.only(
+                            bottom: MediaQuery.paddingOf(context).bottom + 104,
                           ),
+                          itemCount: filtered.length,
+                          itemBuilder: (context, index) {
+                            final song = filtered[index];
+                            return SongTile(
+                              song: song,
+                              contextQueue: filtered,
+                              index: index,
+                              showQuickLinkAction: true,
+                            );
+                          },
+                        ),
                   ),
                 ],
               ),

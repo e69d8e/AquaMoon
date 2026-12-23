@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+import '../core/utils/song_order.dart';
 import '../models/playlist.dart';
 import '../models/song.dart';
 import '../services/storage_service.dart';
@@ -207,6 +208,11 @@ final songByIdMapProvider = Provider<Map<String, Song>>((ref) {
   return Map<String, Song>.unmodifiable(map);
 });
 
+/// 拖动排序后保存的收藏歌曲 id 顺序；空列表表示从未手动排过序。
+final favoritesManualOrderProvider = StateProvider<List<String>>((ref) {
+  return ref.watch(storageServiceProvider).getFavoritesManualOrder();
+});
+
 final favoritesSongsProvider = Provider<List<Song>>((ref) {
   final qqFav = ref.watch(
     qqMusicFavoritesProvider.select(
@@ -214,6 +220,7 @@ final favoritesSongsProvider = Provider<List<Song>>((ref) {
     ),
   );
   final songs = ref.watch(libraryNotifierProvider.select((s) => s.songs));
+  final List<Song> base;
   if (qqFav.isBound || qqFav.mergedSongs.isNotEmpty) {
     final merged = qqFav.mergedSongs;
     // 绑定后仍要保留「只在本地标了红心、不在 QQ 歌单里」的曲目，
@@ -231,9 +238,11 @@ final favoritesSongsProvider = Provider<List<Song>>((ref) {
               s.qqSongMid!.isEmpty ||
               !mergedMids.contains(s.qqSongMid!)),
     );
-    return [...merged, ...localOnly];
+    base = [...merged, ...localOnly];
+  } else {
+    base = songs.where((s) => s.isFavorite).toList();
   }
-  return songs.where((s) => s.isFavorite).toList();
+  return applyManualSongOrder(base, ref.watch(favoritesManualOrderProvider));
 });
 
 final filteredFavoritesSongsProvider = Provider<List<Song>>((ref) {

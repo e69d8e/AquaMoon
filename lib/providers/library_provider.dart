@@ -10,12 +10,13 @@ import 'package:uuid/uuid.dart';
 
 import '../core/audio/audio_player_handler.dart';
 import '../core/utils/metadata_extractor.dart';
+import '../core/utils/song_order.dart';
 import '../models/song.dart';
 import '../services/online_metadata_service.dart';
 import '../services/storage_service.dart';
 import 'audio_provider.dart';
 
-enum SongSortType { dateAdded, title, artist, duration, playCount }
+enum SongSortType { dateAdded, title, artist, duration, playCount, manual }
 
 /// Thrown when storage permission is denied so the UI can guide the user to
 /// system settings instead of showing a misleading "no files found" toast.
@@ -39,10 +40,25 @@ class BatchMatchResult {
 }
 
 final searchQueryProvider = StateProvider<String>((ref) => '');
-final sortTypeProvider = StateProvider<SongSortType>(
-  (ref) => SongSortType.dateAdded,
-);
-final sortAscendingProvider = StateProvider<bool>((ref) => false);
+
+/// 曲库排序字段，启动时从设置箱恢复上一次的选择。
+final sortTypeProvider = StateProvider<SongSortType>((ref) {
+  final saved = ref.watch(storageServiceProvider).getSongSortTypeName();
+  return SongSortType.values.firstWhere(
+    (type) => type.name == saved,
+    orElse: () => SongSortType.dateAdded,
+  );
+});
+
+/// 曲库排序方向，启动时从设置箱恢复。
+final sortAscendingProvider = StateProvider<bool>((ref) {
+  return ref.watch(storageServiceProvider).getSongSortAscending();
+});
+
+/// 拖动排序后保存的曲库歌曲 id 顺序；空列表表示从未手动排过序。
+final songManualOrderProvider = StateProvider<List<String>>((ref) {
+  return ref.watch(storageServiceProvider).getSongManualOrder();
+});
 
 class LibraryState {
   final List<Song> songs;
@@ -1036,6 +1052,22 @@ final filteredSongsProvider = Provider<List<Song>>((ref) {
   final query = ref.watch(searchQueryProvider).trim().toLowerCase();
   final sortType = ref.watch(sortTypeProvider);
   final ascending = ref.watch(sortAscendingProvider);
+  final manualOrder = ref.watch(songManualOrderProvider);
+
+  // 手动排序：先按关键词过滤，再按拖拽保存的 id 顺序排列。
+  if (sortType == SongSortType.manual) {
+    final filtered = query.isEmpty
+        ? songs
+        : songs
+              .where(
+                (s) =>
+                    s.title.toLowerCase().contains(query) ||
+                    s.artist.toLowerCase().contains(query) ||
+                    s.album.toLowerCase().contains(query),
+              )
+              .toList(growable: false);
+    return applyManualSongOrder(filtered, manualOrder);
+  }
 
   // Skip unused lowercased strings when neither searching nor sorting by text.
   if (query.isEmpty &&
@@ -1054,6 +1086,7 @@ final filteredSongsProvider = Provider<List<Song>>((ref) {
         case SongSortType.dateAdded:
         case SongSortType.title:
         case SongSortType.artist:
+        case SongSortType.manual:
           cmp = a.dateAdded.compareTo(b.dateAdded);
           break;
       }
@@ -1105,6 +1138,7 @@ final filteredSongsProvider = Provider<List<Song>>((ref) {
         cmp = a.$1.playCount.compareTo(b.$1.playCount);
         break;
       case SongSortType.dateAdded:
+      case SongSortType.manual:
         cmp = a.$1.dateAdded.compareTo(b.$1.dateAdded);
         break;
     }

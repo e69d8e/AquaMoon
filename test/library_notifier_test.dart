@@ -263,6 +263,42 @@ void main() {
       expect(list.map((s) => s.id).toList(), ['s-a', 's-b', 's-c']);
     });
 
+    test('manual sort applies saved order and survives a fresh container', () async {
+      final container = ProviderContainer(
+        overrides: [
+          storageServiceProvider.overrideWithValue(storageService),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      container.read(sortTypeProvider.notifier).state = SongSortType.manual;
+      container.read(songManualOrderProvider.notifier).state = ['s-c', 's-a'];
+      var list = container.read(filteredSongsProvider);
+      expect(list.map((s) => s.id).toList(), ['s-c', 's-a', 's-b']);
+
+      // 搜索过滤后仍然按手动顺序排列。
+      container.read(searchQueryProvider.notifier).state = 'Alpha';
+      list = container.read(filteredSongsProvider);
+      expect(list.map((s) => s.id).toList(), ['s-c', 's-b']);
+
+      await storageService.saveSongSortTypeName(SongSortType.manual.name);
+      await storageService.saveSongManualOrder(['s-c', 's-a']);
+      await storageService.saveSongSortAscending(false);
+
+      final restored = ProviderContainer(
+        overrides: [
+          storageServiceProvider.overrideWithValue(storageService),
+        ],
+      );
+      addTearDown(restored.dispose);
+      expect(restored.read(sortTypeProvider), SongSortType.manual);
+      expect(restored.read(songManualOrderProvider), ['s-c', 's-a']);
+      expect(
+        restored.read(filteredSongsProvider).map((s) => s.id).toList(),
+        ['s-c', 's-a', 's-b'],
+      );
+    });
+
     test('filteredSongsProvider does NOT rebuild or re-filter when scanning progress updates', () {
       final container = ProviderContainer(
         overrides: [

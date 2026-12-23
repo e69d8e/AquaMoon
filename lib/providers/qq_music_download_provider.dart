@@ -6,6 +6,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../models/qq_music_discovery.dart';
 import '../models/song.dart';
+import '../services/qq_music_download_notification_service.dart';
 import '../services/qq_music_download_service.dart';
 import '../services/storage_service.dart';
 import 'audio_provider.dart';
@@ -94,9 +95,8 @@ class QQMusicDownloadState {
   QQMusicDownloadTask? taskFor(Song song) =>
       tasks[QQMusicDownloadNotifier.keyFor(song)];
 
-  List<QQMusicDownloadTask> get activeTasks => tasks.values
-      .where((task) => task.isActive)
-      .toList(growable: false);
+  List<QQMusicDownloadTask> get activeTasks =>
+      tasks.values.where((task) => task.isActive).toList(growable: false);
 
   bool get hasActive => tasks.values.any((task) => task.isActive);
 
@@ -104,6 +104,37 @@ class QQMusicDownloadState {
 
   QQMusicDownloadState copyWith({Map<String, QQMusicDownloadTask>? tasks}) {
     return QQMusicDownloadState(tasks: tasks ?? this.tasks);
+  }
+}
+
+/// 一批曲目全部结束后的汇总。
+///
+/// 已在队列中的歌曲也会被等待，但不会被重复加入；[newlyQueuedCount] 与
+/// [alreadyActiveCount] 让界面可以区分「新增任务」和「复用任务」。
+class QQMusicBatchDownloadResult {
+  const QQMusicBatchDownloadResult({
+    required this.tasks,
+    required this.newlyQueuedCount,
+    required this.alreadyActiveCount,
+    required this.duplicateCount,
+  });
+
+  final List<QQMusicDownloadTask> tasks;
+  final int newlyQueuedCount;
+  final int alreadyActiveCount;
+  final int duplicateCount;
+
+  int get totalCount => tasks.length;
+  int get successCount => tasks.where((task) => task.isCompleted).length;
+  int get failedCount => tasks.where((task) => task.isFailed).length;
+  int get downgradedCount =>
+      tasks.where((task) => task.downgradeNote != null).length;
+
+  String? get directory {
+    for (final task in tasks) {
+      if (task.isCompleted && task.directory != null) return task.directory;
+    }
+    return null;
   }
 }
 
@@ -199,15 +230,23 @@ class QQMusicDownloadNotifier extends StateNotifier<QQMusicDownloadState> {
   QQMusicDownloadNotifier(
     this._storage,
     this._service,
-    this._library,
-  ) : super(const QQMusicDownloadState());
+    this._library, {
+    QQMusicDownloadNotificationController? notificationController,
+  }) : _notificationController =
+           notificationController ??
+           QQMusicDownloadNotificationController(
+             QQMusicDownloadNotificationService(),
+           ),
+       super(const QQMusicDownloadState());
 
   final StorageService _storage;
   final QQMusicDownloadService _service;
   final LibraryNotifier _library;
+  final QQMusicDownloadNotificationController _notificationController;
 
   final List<({Song song, QQMusicStreamQuality quality})> _queue = [];
   final Map<String, Completer<QQMusicDownloadTask>> _waiters = {};
+  final Set<String> _notificationBatchKeys = <String>{};
   bool _draining = false;
   bool _permissionRequested = false;
 
@@ -232,6 +271,8 @@ class QQMusicDownloadNotifier extends StateNotifier<QQMusicDownloadState> {
     final effectiveQuality = quality ?? _storage.getQQMusicDownloadQuality();
     final completer = Completer<QQMusicDownloadTask>();
     _waiters[key] = completer;
+    if (!state.hasActive) _notificationBatchKeys.clear();
+    _notificationBatchKeys.add(key);
     _setTask(
       QQMusicDownloadTask(
         key: key,
@@ -245,13 +286,57 @@ class QQMusicDownloadNotifier extends StateNotifier<QQMusicDownloadState> {
     return completer.future;
   }
 
+  /// 以同一音质批量入队，并在整批结束后返回汇总。
+  ///
+  /// 所有任务会在第一次 await 之前登记，因此界面能立即看到完整队列；重复
+  /// songmid 只提交一次，已经下载中的歌曲沿用原任务和原音质，不会从头重下。
+  Future<QQMusicBatchDownloadResult> enqueueAll(
+    Iterable<Song> songs, {
+    QQMusicStreamQuality? quality,
+  }) async {
+    final effectiveQuality = quality ?? _storage.getQQMusicDownloadQuality();
+    final seen = <String>{};
+    final pending = <Future<QQMusicDownloadTask>>[];
+    var newlyQueuedCount = 0;
+    var alreadyActiveCount = 0;
+    var duplicateCount = 0;
+
+    for (final song in songs) {
+      if (!seen.add(keyFor(song))) {
+        duplicateCount++;
+        continue;
+      }
+      final wasActive = state.tasks[keyFor(song)]?.isActive ?? false;
+      pending.add(enqueue(song, quality: effectiveQuality));
+      if (wasActive) {
+        alreadyActiveCount++;
+      } else {
+        newlyQueuedCount++;
+      }
+    }
+
+    final tasks = await Future.wait(pending);
+    return QQMusicBatchDownloadResult(
+      tasks: tasks,
+      newlyQueuedCount: newlyQueuedCount,
+      alreadyActiveCount: alreadyActiveCount,
+      duplicateCount: duplicateCount,
+    );
+  }
+
   /// 清掉已结束的任务记录（队列本身不受影响）。
   void clearFinished() {
     final remaining = <String, QQMusicDownloadTask>{
       for (final entry in state.tasks.entries)
         if (entry.value.isActive) entry.key: entry.value,
     };
+    if (remaining.isEmpty) {
+      _notificationBatchKeys.clear();
+    } else {
+      _notificationBatchKeys.removeWhere((key) => !remaining.containsKey(key));
+    }
     state = state.copyWith(tasks: remaining);
+    _syncDownloadNotification();
   }
 
   Future<void> _drain() async {
@@ -396,19 +481,51 @@ class QQMusicDownloadNotifier extends StateNotifier<QQMusicDownloadState> {
   void _setTask(QQMusicDownloadTask task) {
     if (!mounted) return;
     state = state.copyWith(tasks: {...state.tasks, task.key: task});
+    _syncDownloadNotification();
+  }
+
+  void _syncDownloadNotification() {
+    final tasks = _notificationBatchKeys
+        .map((key) => state.tasks[key])
+        .whereType<QQMusicDownloadTask>()
+        .toList(growable: false);
+    if (tasks.isEmpty) {
+      unawaited(_notificationController.cancel());
+      return;
+    }
+
+    final notification = QQMusicDownloadNotification.aggregate([
+      for (final task in tasks)
+        QQMusicDownloadNotificationItem(
+          key: task.key,
+          songTitle: task.song.title,
+          progress: task.progress,
+          status: switch (task.status) {
+            QQMusicDownloadStatus.queued =>
+              QQMusicDownloadNotificationItemStatus.queued,
+            QQMusicDownloadStatus.downloading =>
+              QQMusicDownloadNotificationItemStatus.downloading,
+            QQMusicDownloadStatus.completed =>
+              QQMusicDownloadNotificationItemStatus.completed,
+            QQMusicDownloadStatus.failed =>
+              QQMusicDownloadNotificationItemStatus.failed,
+          },
+        ),
+    ]);
+    _notificationController.update(notification);
   }
 
   @override
   void dispose() {
     for (final completer in _waiters.values) {
       if (!completer.isCompleted) {
-        completer.completeError(
-          const QQMusicDownloadException('下载已取消'),
-        );
+        completer.completeError(const QQMusicDownloadException('下载已取消'));
       }
     }
     _waiters.clear();
     _queue.clear();
+    _notificationBatchKeys.clear();
+    unawaited(_notificationController.dispose());
     super.dispose();
   }
 }

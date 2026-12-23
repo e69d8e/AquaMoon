@@ -46,14 +46,27 @@ class PlaylistsTab extends ConsumerWidget {
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text(
-                    '共 ${playlists.length} 个歌单',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.queue_music_rounded,
+                        size: 14,
+                        color: theme.colorScheme.primary.withValues(
+                          alpha: 0.85,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${playlists.length}',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
                   Wrap(
                     spacing: 8,

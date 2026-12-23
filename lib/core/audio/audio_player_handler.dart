@@ -43,8 +43,9 @@ class SoundCraftAudioHandler extends BaseAudioHandler with SeekHandler {
   final List<int> _shuffleHistory = [];
   double _volume = 1.0;
   // Loaded synchronously in the constructor, before any listener can fire
-  // _syncCustomNotification (Hive reads are synchronous).
-  bool _customNotificationEnabled = true;
+  // _syncCustomNotification (Hive reads are synchronous). The ink-wash
+  // RemoteViews card is opt-in; audio_service's native notification stays on.
+  bool _customNotificationEnabled = false;
   bool _fadeEnabled = false;
 
   // True once an audio source is actually loaded into the player. A restored
@@ -147,8 +148,7 @@ class SoundCraftAudioHandler extends BaseAudioHandler with SeekHandler {
       _storageService,
       onSongPlayStarted: _reportPlayStartToQQMusic,
     );
-    _customNotificationEnabled =
-        _storageService.getCustomNotificationEnabled();
+    _customNotificationEnabled = _storageService.getCustomNotificationEnabled();
     _fadeEnabled = _storageService.getFadeEnabled();
 
     // Attach the player listeners synchronously, before any async gap. The
@@ -296,14 +296,14 @@ class SoundCraftAudioHandler extends BaseAudioHandler with SeekHandler {
     try {
       final session = _storageService.getPlaybackSession();
       if (session == null) return;
-      final songs = [
-        for (final map in session.songMaps) Song.fromMap(map),
-      ].where(
-        (s) =>
-            s.id.isNotEmpty &&
-            (s.filePath.isNotEmpty ||
-                (s.qqSongMid != null && s.qqSongMid!.isNotEmpty)),
-      ).toList();
+      final songs = [for (final map in session.songMaps) Song.fromMap(map)]
+          .where(
+            (s) =>
+                s.id.isNotEmpty &&
+                (s.filePath.isNotEmpty ||
+                    (s.qqSongMid != null && s.qqSongMid!.isNotEmpty)),
+          )
+          .toList();
       if (songs.isEmpty) return;
 
       final qqCachedById = {
@@ -352,6 +352,11 @@ class SoundCraftAudioHandler extends BaseAudioHandler with SeekHandler {
       await eq.setEnabled(_storageService.getEqualizerEnabled());
       final gains = _storageService.getEqualizerGains();
       if (gains.isEmpty) return;
+      // AndroidEqualizer.parameters only completes after the first audio
+      // source activates the effect. Awaiting it during startup would deadlock
+      // _ready (every play call waits on _ready), so leave the gains until a
+      // source has been loaded.
+      if (!_audioLoaded) return;
       final parameters = await eq.parameters;
       for (var i = 0; i < parameters.bands.length && i < gains.length; i++) {
         await parameters.bands[i].setGain(gains[i]);
@@ -499,7 +504,11 @@ class SoundCraftAudioHandler extends BaseAudioHandler with SeekHandler {
     if (!_audioLoaded) {
       final resumeAt = _pendingResumePosition;
       _pendingResumePosition = null;
-      await playAtIndex(_currentIndex, autoPlay: true, initialPosition: resumeAt);
+      await playAtIndex(
+        _currentIndex,
+        autoPlay: true,
+        initialPosition: resumeAt,
+      );
       return;
     }
     // Cancel a fade-out pause still in flight, then start (and fade in from
@@ -644,12 +653,7 @@ class SoundCraftAudioHandler extends BaseAudioHandler with SeekHandler {
   Future<void> skipToPrevious() async {
     if (_playlist.isEmpty) return;
 
-    // If more than 3 seconds into the song, restart it
-    if (_player.position.inSeconds > 3) {
-      await seek(Duration.zero);
-      return;
-    }
-
+    // 随机模式优先回退真实播放历史。
     if (_playbackMode == PlaybackMode.shuffle && _shuffleHistory.length > 1) {
       _shuffleHistory.removeLast(); // current
       final prevIndex = _shuffleHistory.removeLast();
@@ -657,13 +661,13 @@ class SoundCraftAudioHandler extends BaseAudioHandler with SeekHandler {
       return;
     }
 
-    if (_currentIndex - 1 >= 0) {
-      await playAtIndex(_currentIndex - 1);
-    } else if (_playbackMode == PlaybackMode.repeatAll) {
-      await playAtIndex(_playlist.length - 1);
-    } else {
-      await seek(Duration.zero);
-    }
+    final previousIndex = resolvePreviousIndex(
+      currentIndex: _currentIndex,
+      playlistLength: _playlist.length,
+      playbackMode: _playbackMode,
+    );
+    if (previousIndex == null) return;
+    await playAtIndex(previousIndex);
   }
 
   @override
@@ -693,6 +697,9 @@ class SoundCraftAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   bool get fadeEnabled => _fadeEnabled;
+
+  /// 当前应用内音量（0.0~1.0），不改变系统媒体音量。
+  double get volume => _volume;
 
   /// 把 [song] 插到当前歌曲之后（"下一首播放"）。队列空闲时等价于直接播放。
   Future<void> playNext(Song song) async {
@@ -837,11 +844,7 @@ class SoundCraftAudioHandler extends BaseAudioHandler with SeekHandler {
         await playSong(song);
         return;
       }
-      await loadPlaylist(
-        contextQueue,
-        initialIndex: index,
-        autoPlay: true,
-      );
+      await loadPlaylist(contextQueue, initialIndex: index, autoPlay: true);
     } else {
       final existingIndex = _playlist.indexWhere((s) => s.id == song.id);
       if (existingIndex >= 0) {
@@ -849,10 +852,7 @@ class SoundCraftAudioHandler extends BaseAudioHandler with SeekHandler {
       } else {
         _playlist.add(song);
         _playlistSubject.add(List.unmodifiable(_playlist));
-        _syncMediaSessionQueue(
-          force: true,
-          targetIndex: _playlist.length - 1,
-        );
+        _syncMediaSessionQueue(force: true, targetIndex: _playlist.length - 1);
         await playAtIndex(_playlist.length - 1, autoPlay: true);
       }
     }
@@ -950,6 +950,8 @@ class SoundCraftAudioHandler extends BaseAudioHandler with SeekHandler {
       _audioLoaded = true;
       _consecutiveFailures = 0;
       _persistSessionSoon();
+      // AndroidEqualizer parameters only exist after the source is loaded.
+      unawaited(_applyPersistedEqualizer());
 
       if (initialPosition != null && initialPosition > Duration.zero) {
         await _player.seek(initialPosition);
@@ -1264,4 +1266,19 @@ class SoundCraftAudioHandler extends BaseAudioHandler with SeekHandler {
     await _playlistSubject.close();
     await _playbackErrorController.close();
   }
+}
+
+/// 解析「上一首」要切到的索引（不含随机播放的历史回退）。
+///
+/// 返回 `null` 表示当前已是队列第一首且播放模式不循环：此时保持当前
+/// 播放即可，不能 seek 回 0 —— 否则「上一首」会变成「重播当前歌曲」。
+int? resolvePreviousIndex({
+  required int currentIndex,
+  required int playlistLength,
+  required PlaybackMode playbackMode,
+}) {
+  if (playlistLength == 0) return null;
+  if (currentIndex > 0) return currentIndex - 1;
+  if (playbackMode == PlaybackMode.repeatAll) return playlistLength - 1;
+  return null;
 }

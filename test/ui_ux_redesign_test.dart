@@ -46,14 +46,16 @@ class _InMemoryStorage extends StorageService {
 class _FakeHandler implements SoundCraftAudioHandler {
   final Song song;
   final BehaviorSubject<PlaybackState> _state;
+  final BehaviorSubject<PlaybackMode> _mode;
 
-  _FakeHandler(this.song, {bool playing = true})
+  _FakeHandler(this.song, {bool playing = true, PlaybackMode mode = PlaybackMode.sequence})
     : _state = BehaviorSubject.seeded(
         PlaybackState(
           playing: playing,
           processingState: AudioProcessingState.ready,
         ),
-      );
+      ),
+      _mode = BehaviorSubject.seeded(mode);
 
   @override
   BehaviorSubject<PlaybackState> get playbackState => _state;
@@ -62,8 +64,7 @@ class _FakeHandler implements SoundCraftAudioHandler {
   Stream<Song?> get currentSongStream => BehaviorSubject<Song?>.seeded(song);
 
   @override
-  Stream<PlaybackMode> get playbackModeStream =>
-      BehaviorSubject.seeded(PlaybackMode.sequence);
+  Stream<PlaybackMode> get playbackModeStream => _mode;
 
   @override
   Stream<List<Song>> get playlistStream => BehaviorSubject.seeded([song]);
@@ -133,7 +134,12 @@ void main() {
       await tester.pump();
 
       final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
-      expect(snackBar.backgroundColor, AppPalette.inkwash.light.snackBarBackground);
+      final base = AppPalette.inkwash.light.snackBarBackground;
+      expect(snackBar.backgroundColor!.r, base.r);
+      expect(snackBar.backgroundColor!.g, base.g);
+      expect(snackBar.backgroundColor!.b, base.b);
+      // 半透明：保留调色板基色，但透明度更低，能隐约透出下方内容。
+      expect(snackBar.backgroundColor!.a, lessThan(base.a));
       expect(find.text('朱砂提示'), findsOneWidget);
     });
 
@@ -207,12 +213,21 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('封面'), findsOneWidget);
-      expect(find.text('歌词'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('player_page_mode_cover')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('player_page_mode_lyrics')),
+        findsOneWidget,
+      );
       expect(find.text('青花瓷'), findsOneWidget);
+      // 切换按钮只显示图标，不再显示「封面 / 歌词」文字。
+      expect(find.text('封面'), findsNothing);
+      expect(find.text('歌词'), findsNothing);
 
-      // 点击「歌词」胶囊平滑切至歌词页
-      await tester.tap(find.text('歌词'));
+      // 点击「歌词」图标平滑切至歌词页
+      await tester.tap(find.byKey(const ValueKey('player_page_mode_lyrics')));
       await tester.pumpAndSettle();
       expect(find.byType(LyricsView), findsOneWidget);
 
@@ -236,7 +251,71 @@ void main() {
 
       expect(find.byType(LyricsView), findsOneWidget);
       expect(find.text('青花瓷'), findsOneWidget);
-      expect(find.text('封面'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('player_page_mode_cover')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('播放模式图标不再高亮变色，也不带小圆点，切换提示没有关闭按钮', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final storage = _InMemoryStorage();
+      final handler = _FakeHandler(sampleSong, mode: PlaybackMode.repeatAll);
+      final container = ProviderContainer(
+        overrides: [
+          storageServiceProvider.overrideWithValue(storage),
+          audioHandlerProvider.overrideWithValue(handler),
+          lyricsNotifierProvider.overrideWith(
+            (ref) => LyricsNotifier(OnlineMetadataService(), ref),
+          ),
+          lyricsDisplaySettingsProvider.overrideWith(
+            (ref) => LyricsDisplaySettingsNotifier(storage),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: AppTheme.lightTheme(AppPalette.inkwash.light),
+            home: const FullPlayerPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final modeButton = find.byTooltip('列表循环');
+      expect(modeButton, findsOneWidget);
+      final modeIcon = tester.widget<Icon>(
+        find.descendant(of: modeButton, matching: find.byType(Icon)).first,
+      );
+      expect(
+        modeIcon.color,
+        AppTheme.lightTheme(
+          AppPalette.inkwash.light,
+        ).colorScheme.onSurface.withValues(alpha: 0.72),
+      );
+      // 旧版的 4x4 模式圆点已被移除。
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is AnimatedContainer &&
+              widget.constraints ==
+                  const BoxConstraints.tightFor(width: 4, height: 4),
+        ),
+        findsNothing,
+      );
+
+      await tester.tap(modeButton);
+      await tester.pump();
+      expect(find.text('单曲循环'), findsOneWidget);
+      expect(find.byTooltip('关闭提示'), findsNothing);
     });
 
     testWidgets('MiniPlayer 支持左右轻扫切歌', (tester) async {

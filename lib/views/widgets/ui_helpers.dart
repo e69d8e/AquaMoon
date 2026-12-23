@@ -57,6 +57,7 @@ class ActionPillButton extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool filled;
+  final bool compact;
   final VoidCallback? onTap;
 
   const ActionPillButton({
@@ -64,6 +65,7 @@ class ActionPillButton extends StatelessWidget {
     required this.icon,
     required this.label,
     this.filled = false,
+    this.compact = false,
     required this.onTap,
   });
 
@@ -73,6 +75,8 @@ class ActionPillButton extends StatelessWidget {
     final appColors = AppColors.of(context);
     final isLight = theme.brightness == Brightness.light;
     final isDesktop = MediaQuery.sizeOf(context).width >= 720;
+    final minHeight = compact ? 32.0 : (isDesktop ? 36.0 : 48.0);
+    final radius = compact ? 10.0 : 20.0;
 
     return Semantics(
       button: true,
@@ -84,21 +88,24 @@ class ActionPillButton extends StatelessWidget {
         color: filled
             ? theme.colorScheme.primary.withValues(alpha: isLight ? 0.12 : 0.20)
             : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.48),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(radius),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(radius),
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: isDesktop ? 36 : 48),
+            constraints: BoxConstraints(minHeight: minHeight),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              padding: EdgeInsets.symmetric(
+                horizontal: compact ? 10 : 12,
+                vertical: compact ? 4 : 7,
+              ),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(radius),
                 border: Border.all(
                   color: filled
                       ? theme.colorScheme.primary.withValues(alpha: 0.26)
-                      : appColors.subtleDivider,
+                      : appColors.subtleDivider.withValues(alpha: 0.55),
                   width: 0.8,
                 ),
               ),
@@ -107,12 +114,12 @@ class ActionPillButton extends StatelessWidget {
                 children: [
                   Icon(
                     icon,
-                    size: 16,
+                    size: compact ? 15 : 16,
                     color: filled
                         ? theme.colorScheme.primary
                         : theme.colorScheme.onSurfaceVariant,
                   ),
-                  const SizedBox(width: 5),
+                  SizedBox(width: compact ? 4 : 5),
                   Text(
                     label,
                     style: TextStyle(
@@ -128,6 +135,42 @@ class ActionPillButton extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 顶部工具条用的纯图标按钮：无填充背景、40×40 的紧凑热区，
+/// 文字语义只通过 tooltip 提供（曲库 / 收藏 / 首页工具条共用）。
+class TopBarIconButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final Color? color;
+  final double iconSize;
+
+  const TopBarIconButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.color,
+    this.iconSize = 20,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return IconButton(
+      icon: Icon(icon, size: iconSize),
+      color: color ?? theme.colorScheme.onSurfaceVariant,
+      tooltip: tooltip,
+      onPressed: onPressed,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+      style: IconButton.styleFrom(
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
       ),
     );
   }

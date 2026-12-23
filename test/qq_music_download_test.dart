@@ -3,8 +3,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
+import 'package:aquamoon/models/qq_music_config.dart';
 import 'package:aquamoon/models/qq_music_discovery.dart';
 import 'package:aquamoon/models/song.dart';
+import 'package:aquamoon/providers/library_provider.dart';
 import 'package:aquamoon/providers/qq_music_download_provider.dart';
 import 'package:aquamoon/services/qq_music_download_service.dart';
 import 'package:aquamoon/services/storage_service.dart';
@@ -40,10 +42,7 @@ void main() {
         QQMusicDownloadService.fileNameFor(onlineSong(artist: '未知歌手')),
         '青花瓷',
       );
-      expect(
-        QQMusicDownloadService.fileNameFor(onlineSong(artist: '')),
-        '青花瓷',
-      );
+      expect(QQMusicDownloadService.fileNameFor(onlineSong(artist: '')), '青花瓷');
       expect(
         QQMusicDownloadService.fileNameFor(onlineSong(title: '', artist: '群星')),
         '群星',
@@ -183,6 +182,61 @@ void main() {
     });
   });
 
+  group('batch download', () {
+    late Directory tempDir;
+    late StorageService storage;
+
+    setUp(() async {
+      tempDir = await Directory.systemTemp.createTemp('qq_batch_download_');
+      storage = StorageService();
+      await storage.init(tempDir.path);
+      await storage.saveQQMusicDownloadAddToLibrary(false);
+    });
+
+    tearDown(() async {
+      await Hive.close();
+      if (await tempDir.exists()) await tempDir.delete(recursive: true);
+    });
+
+    test(
+      'enqueueAll deduplicates songs and applies one quality to every task',
+      () async {
+        final service = _FakeDownloadService();
+        final library = LibraryNotifier(storage);
+        final notifier = QQMusicDownloadNotifier(storage, service, library);
+        addTearDown(() {
+          notifier.dispose();
+          library.dispose();
+          service.dispose();
+        });
+        final second = onlineSong(title: '东风破', mid: '002qU5aY3Qu24y');
+
+        final resultFuture = notifier.enqueueAll([
+          onlineSong(),
+          second,
+          onlineSong(),
+        ], quality: QQMusicStreamQuality.lossless);
+
+        expect(notifier.state.tasks, hasLength(2));
+        expect(
+          notifier.state.tasks.values.map((task) => task.quality),
+          everyElement(QQMusicStreamQuality.lossless),
+        );
+        final result = await resultFuture;
+        expect(result.totalCount, 2);
+        expect(result.newlyQueuedCount, 2);
+        expect(result.alreadyActiveCount, 0);
+        expect(result.duplicateCount, 1);
+        expect(result.successCount, 2);
+        expect(result.failedCount, 0);
+        expect(service.requestedQualities, [
+          QQMusicStreamQuality.lossless,
+          QQMusicStreamQuality.lossless,
+        ]);
+      },
+    );
+  });
+
   group('download settings persistence', () {
     late Directory tempDir;
     late StorageService storage;
@@ -210,7 +264,10 @@ void main() {
       await storage.saveQQMusicDownloadQuality(QQMusicStreamQuality.lossless);
       await storage.saveQQMusicDownloadDirectory('/storage/emulated/0/Music');
 
-      expect(storage.getQQMusicDownloadQuality(), QQMusicStreamQuality.lossless);
+      expect(
+        storage.getQQMusicDownloadQuality(),
+        QQMusicStreamQuality.lossless,
+      );
       expect(
         storage.getQQMusicDownloadDirectory(),
         '/storage/emulated/0/Music',
@@ -242,7 +299,35 @@ void main() {
       );
       expect(custom.directoryLabel, '/storage/emulated/0/Music/水月音');
       expect(custom.copyWith(addToLibrary: true).addToLibrary, isTrue);
-      expect(custom.copyWith(addToLibrary: true).directoryLabel, custom.directoryLabel);
+      expect(
+        custom.copyWith(addToLibrary: true).directoryLabel,
+        custom.directoryLabel,
+      );
     });
   });
+}
+
+class _FakeDownloadService extends QQMusicDownloadService {
+  final List<QQMusicStreamQuality> requestedQualities = [];
+
+  @override
+  Future<QQMusicDownloadResult> downloadSong({
+    required Song song,
+    required QQMusicStreamQuality quality,
+    String? targetDirectory,
+    QQMusicConfig config = const QQMusicConfig(),
+    bool saveLyrics = true,
+    void Function(int receivedBytes, int? totalBytes)? onProgress,
+  }) async {
+    requestedQualities.add(quality);
+    await Future<void>.delayed(Duration.zero);
+    onProgress?.call(128, 128);
+    return QQMusicDownloadResult(
+      filePath: '/downloads/${song.qqSongMid}.${quality.extension}',
+      directory: '/downloads',
+      quality: quality,
+      actualQuality: quality,
+      bytes: 128,
+    );
+  }
 }

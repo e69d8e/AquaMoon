@@ -24,6 +24,10 @@ import '../../services/backup_service.dart';
 import '../../services/qq_music_service.dart';
 import '../player/mini_player.dart';
 import '../stats/listening_stats_page.dart';
+import '../favorites/unmatched_songs_page.dart';
+import '../history/recent_plays_page.dart';
+import '../online_search/online_search_page.dart';
+import '../qq_music/qq_music_discovery_page.dart';
 import '../widgets/aquamoon_mark.dart';
 import '../widgets/qq_music_auth_dialog.dart';
 import '../widgets/qq_music_quality_picker.dart';
@@ -233,6 +237,13 @@ class SettingsPage extends ConsumerWidget {
     final themeMode = ref.watch(themeModeProvider);
     final palette = ref.watch(themePaletteProvider);
     final theme = Theme.of(context);
+
+    var unmatchedCount = 0;
+    try {
+      unmatchedCount = ref.watch(
+        unmatchedFavoritesProvider.select((list) => list.length),
+      );
+    } catch (_) {}
 
     final appColors = AppColors.of(context);
     final todayDurationText = todayStats.totalDurationSeconds > 0
@@ -947,6 +958,113 @@ class SettingsPage extends ConsumerWidget {
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => _restoreBackup(context, ref),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 20),
+
+          // Section 3.6: 更多功能（原首页 AppBar 更多菜单入口）
+          _sectionTitle(theme, '更多功能'),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.history_rounded),
+                  title: const Text(
+                    '最近播放',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: const Text(
+                    '按时间回顾最近听过的歌曲',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const RecentPlaysPage()),
+                  ),
+                ),
+                const Divider(height: 1, indent: 56),
+                ListTile(
+                  leading: const Icon(Icons.link_off_rounded),
+                  title: const Text(
+                    '本地未匹配歌曲',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: const Text(
+                    'QQ 收藏中尚未匹配到本地音频的歌曲',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (unmatchedCount > 0) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6.5,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primary.withValues(
+                              alpha: 0.13,
+                            ),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '$unmatchedCount',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      const Icon(Icons.chevron_right_rounded),
+                    ],
+                  ),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const UnmatchedSongsPage(),
+                    ),
+                  ),
+                ),
+                const Divider(height: 1, indent: 56),
+                ListTile(
+                  leading: const Icon(Icons.radio_rounded),
+                  title: const Text(
+                    'QQ 音乐在线发现',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: const Text(
+                    '发现 QQ 音乐的新歌与推荐歌单',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const QQMusicDiscoveryPage(),
+                    ),
+                  ),
+                ),
+                const Divider(height: 1, indent: 56),
+                ListTile(
+                  leading: const Icon(Icons.cloud_download_outlined),
+                  title: const Text(
+                    '全网检索与下载',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: const Text(
+                    '在线检索歌曲并下载到本地曲库',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const OnlineSearchPage()),
+                  ),
                 ),
               ],
             ),

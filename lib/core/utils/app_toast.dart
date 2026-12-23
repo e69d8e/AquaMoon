@@ -7,6 +7,10 @@ class AppToast {
   static OverlayEntry? _activeOverlayEntry;
   static Timer? _overlayTimer;
 
+  /// 短时提示几秒后会自动消失，不需要关闭按钮；
+  /// 只有停留达到该时长的提示才保留「关闭提示」入口。
+  static const _closeButtonMinDuration = Duration(milliseconds: 4000);
+
   static void _dismissOverlay() {
     _overlayTimer?.cancel();
     _overlayTimer = null;
@@ -14,11 +18,13 @@ class AppToast {
     _activeOverlayEntry = null;
   }
 
-  /// 显示跟随当前主题配色的悬浮胶囊提示（默认使用当前调色板的 `snackBarBackground`）。
+  /// 显示跟随当前主题配色的悬浮提示（默认使用当前调色板的 `snackBarBackground`）。
   ///
+  /// - 轻量半透明：高度只比文本略高，圆角胶囊；
+  /// - 短时提示（不足 4 秒）不显示关闭按钮，停留较久的提示才保留；
   /// - 普通页面走 `ScaffoldMessenger` 浮动 `SnackBar`；
   /// - 处于模态弹窗 / 底部弹层之上时自动升至根 `Overlay`，避免提示压在遮罩背后；
-  /// - 默认至少保留 2.4 秒、最多允许 2 行自动换行，提供关闭按钮与读屏 `liveRegion`。
+  /// - 默认至少保留 2.4 秒、最多允许 2 行自动换行，提供读屏 `liveRegion`。
   static void show(
     BuildContext context,
     String message, {
@@ -26,6 +32,7 @@ class AppToast {
     Duration? duration,
     Color? backgroundColor,
     int maxLines = 2,
+    bool? showCloseButton,
   }) {
     final theme = Theme.of(context);
     final isLight = theme.brightness == Brightness.light;
@@ -36,15 +43,20 @@ class AppToast {
             ? const Duration(milliseconds: 3600)
             : const Duration(milliseconds: 2400));
 
+    final showClose =
+        showCloseButton ?? effectiveDuration >= _closeButtonMinDuration;
+
     // 优先使用当前配色方案的 snackBarBackground（如水墨丹青的朱砂印色），
     // 脱离主题的孤立测试容器下优雅回退到主色深调。
-    final bg =
+    final baseBg =
         backgroundColor ??
         theme.snackBarTheme.backgroundColor ??
         theme.colorScheme.primary.withValues(alpha: isLight ? 0.93 : 0.88);
+    // 半透明：提示像一层薄雾，而不是一块实心色块。
+    final bg = baseBg.withValues(alpha: baseBg.a * 0.84);
     final fg = theme.snackBarTheme.contentTextStyle?.color ?? Colors.white;
 
-    // 测量文本宽度以实现紧凑自适应胶囊宽度，保留图标与关闭按钮余量。
+    // 测量文本宽度以实现紧凑自适应胶囊宽度，按图标 / 关闭按钮余量计算。
     final screenWidth = MediaQuery.sizeOf(context).width;
     final textScaler = MediaQuery.textScalerOf(context);
     final textPainter = TextPainter(
@@ -61,11 +73,11 @@ class AppToast {
       maxLines: maxLines,
     )..layout(maxWidth: max(0.0, screenWidth - 112));
 
-    final contentWidth = textPainter.width + (icon != null ? 24 : 0) + 68;
+    final contentWidth =
+        textPainter.width + (icon != null ? 22 : 0) + (showClose ? 30 : 0) + 24;
     textPainter.dispose();
-    final double finalWidth = contentWidth
-        .clamp(124.0, max(124.0, screenWidth - 32))
-        .toDouble();
+    // 宽度随文案收紧，不再为了凑最小宽度在两侧留下空白。
+    final double finalWidth = min(contentWidth, max(0.0, screenWidth - 32));
 
     final isInModalRoute = ModalRoute.of(context) is PopupRoute;
     final rootOverlay = Overlay.maybeOf(context, rootOverlay: true);
@@ -82,6 +94,7 @@ class AppToast {
           maxWidth: finalWidth,
           maxLines: maxLines,
           duration: effectiveDuration,
+          showCloseButton: showClose,
           onDismiss: () {
             if (_activeOverlayEntry == entry) {
               _dismissOverlay();
@@ -109,9 +122,9 @@ class AppToast {
         width: finalWidth,
         elevation: 4,
         backgroundColor: bg,
-        padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
+        padding: EdgeInsets.fromLTRB(12, 4, showClose ? 2 : 12, 4),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(18),
           side: BorderSide(
             color: Colors.white.withValues(alpha: 0.22),
             width: 0.8,
@@ -122,10 +135,11 @@ class AppToast {
           liveRegion: true,
           child: Row(
             mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 16, color: fg),
+                Icon(icon, size: 15, color: fg),
                 const SizedBox(width: 7),
               ],
               Flexible(
@@ -142,15 +156,20 @@ class AppToast {
                   ),
                 ),
               ),
-              const SizedBox(width: 4),
-              IconButton(
-                icon: Icon(Icons.close_rounded, size: 15, color: fg),
-                tooltip: '关闭提示',
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                visualDensity: VisualDensity.compact,
-                onPressed: () => scaffold.hideCurrentSnackBar(),
-              ),
+              if (showClose) ...[
+                const SizedBox(width: 4),
+                IconButton(
+                  icon: Icon(Icons.close_rounded, size: 15, color: fg),
+                  tooltip: '关闭提示',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 24,
+                    minHeight: 24,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => scaffold.hideCurrentSnackBar(),
+                ),
+              ],
             ],
           ),
         ),
@@ -167,6 +186,7 @@ class _OverlayToastWidget extends StatefulWidget {
   final double maxWidth;
   final int maxLines;
   final Duration duration;
+  final bool showCloseButton;
   final VoidCallback onDismiss;
 
   const _OverlayToastWidget({
@@ -177,6 +197,7 @@ class _OverlayToastWidget extends StatefulWidget {
     required this.maxWidth,
     required this.maxLines,
     required this.duration,
+    required this.showCloseButton,
     required this.onDismiss,
   });
 
@@ -211,10 +232,15 @@ class _OverlayToastWidgetState extends State<_OverlayToastWidget> {
               color: Colors.transparent,
               child: Container(
                 constraints: BoxConstraints(maxWidth: widget.maxWidth),
-                padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
+                padding: EdgeInsets.fromLTRB(
+                  12,
+                  4,
+                  widget.showCloseButton ? 2 : 12,
+                  4,
+                ),
                 decoration: BoxDecoration(
                   color: widget.backgroundColor,
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(18),
                   border: Border.all(
                     color: Colors.white.withValues(alpha: 0.22),
                     width: 0.8,
@@ -231,7 +257,11 @@ class _OverlayToastWidgetState extends State<_OverlayToastWidget> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (widget.icon != null) ...[
-                      Icon(widget.icon, size: 16, color: widget.foregroundColor),
+                      Icon(
+                        widget.icon,
+                        size: 15,
+                        color: widget.foregroundColor,
+                      ),
                       const SizedBox(width: 7),
                     ],
                     Flexible(
@@ -247,22 +277,24 @@ class _OverlayToastWidgetState extends State<_OverlayToastWidget> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 4),
-                    IconButton(
-                      icon: Icon(
-                        Icons.close_rounded,
-                        size: 15,
-                        color: widget.foregroundColor,
+                    if (widget.showCloseButton) ...[
+                      const SizedBox(width: 4),
+                      IconButton(
+                        icon: Icon(
+                          Icons.close_rounded,
+                          size: 15,
+                          color: widget.foregroundColor,
+                        ),
+                        tooltip: '关闭提示',
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 24,
+                          minHeight: 24,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: widget.onDismiss,
                       ),
-                      tooltip: '关闭提示',
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 28,
-                        minHeight: 28,
-                      ),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: widget.onDismiss,
-                    ),
+                    ],
                   ],
                 ),
               ),

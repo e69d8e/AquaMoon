@@ -11,20 +11,25 @@ import 'package:aquamoon/models/lyrics_display_settings.dart';
 import 'package:aquamoon/models/playback_mode.dart';
 import 'package:aquamoon/models/playlist.dart';
 import 'package:aquamoon/models/qq_music_config.dart';
+import 'package:aquamoon/models/qq_music_discovery.dart';
 import 'package:aquamoon/models/song.dart';
 import 'package:aquamoon/providers/audio_provider.dart'
-    show storageServiceProvider;
+    show currentSongProvider, storageServiceProvider;
 import 'package:aquamoon/providers/library_provider.dart';
 import 'package:aquamoon/providers/playlist_provider.dart';
+import 'package:aquamoon/providers/qq_music_download_provider.dart';
 import 'package:aquamoon/providers/qq_music_provider.dart';
+import 'package:aquamoon/services/qq_music_download_service.dart';
 import 'package:aquamoon/services/qq_music_service.dart';
 import 'package:aquamoon/services/storage_service.dart';
 import 'package:aquamoon/views/favorites/unmatched_songs_page.dart';
 import 'package:aquamoon/views/home/home_page.dart';
 import 'package:aquamoon/views/home/tabs/favorites_tab.dart';
 import 'package:aquamoon/views/playlists/playlist_detail_page.dart';
+import 'package:aquamoon/views/widgets/ui_helpers.dart';
 import 'package:aquamoon/views/playlists/select_playlist_cover_dialog.dart';
 import 'package:aquamoon/views/widgets/local_song_link_dialog.dart';
+import 'package:aquamoon/views/widgets/song_tile.dart';
 
 /// In-memory stand-in so widget tests never deadlock Hive locks inside FakeAsync.
 class _InMemoryStorage extends StorageService {
@@ -116,6 +121,15 @@ class _InMemoryStorage extends StorageService {
   QQMusicConfig getQQMusicConfig() => _qqConfig;
 
   @override
+  QQMusicStreamQuality getQQMusicDownloadQuality() => QQMusicStreamQuality.high;
+
+  @override
+  String getQQMusicDownloadDirectory() => '';
+
+  @override
+  bool getQQMusicDownloadAddToLibrary() => true;
+
+  @override
   String getQQMusicDesktopGuid() => 'TESTGUID000000000000000000000000';
 
   @override
@@ -166,6 +180,51 @@ class _InMemoryStorage extends StorageService {
   @override
   QQMusicCloudStatsSummary getQQMusicCloudStatsSummary() =>
       const QQMusicCloudStatsSummary();
+
+  final List<String> _songManualOrder = [];
+  final List<String> _favoritesManualOrder = [];
+  String? _songSortTypeName;
+  bool _songSortAscending = false;
+
+  @override
+  String? getSongSortTypeName() => _songSortTypeName;
+
+  @override
+  Future<void> saveSongSortTypeName(String name) async {
+    _songSortTypeName = name;
+  }
+
+  @override
+  bool getSongSortAscending() => _songSortAscending;
+
+  @override
+  Future<void> saveSongSortAscending(bool ascending) async {
+    _songSortAscending = ascending;
+  }
+
+  @override
+  List<String> getSongManualOrder() => _songManualOrder;
+
+  @override
+  Future<void> saveSongManualOrder(List<String> songIds) async {
+    _songManualOrder
+      ..clear()
+      ..addAll(songIds);
+  }
+
+  @override
+  List<String> getFavoritesManualOrder() => _favoritesManualOrder;
+
+  @override
+  Future<void> saveFavoritesManualOrder(List<String> songIds) async {
+    _favoritesManualOrder
+      ..clear()
+      ..addAll(songIds);
+  }
+
+  @override
+  DailyListeningRecord getDailyListeningRecord(String dateStr) =>
+      DailyListeningRecord(dateStr: dateStr);
 
   @override
   bool getAutoCheckUpdates() => false;
@@ -231,7 +290,11 @@ void main() {
     storageService = _InMemoryStorage();
   });
 
-  ProviderContainer createContainer({bool autoSync = false}) {
+  ProviderContainer createContainer({
+    bool autoSync = false,
+    QQMusicDownloadNotifier? downloadNotifier,
+    List<Override> overrides = const [],
+  }) {
     final mockService = QQMusicService(
       client: MockClient((_) async => http.Response(json.encode({}), 200)),
     );
@@ -249,6 +312,9 @@ void main() {
             autoSync,
           );
         }),
+        if (downloadNotifier != null)
+          qqMusicDownloadProvider.overrideWith((ref) => downloadNotifier),
+        ...overrides,
       ],
     );
     addTearDown(container.dispose);
@@ -393,6 +459,271 @@ void main() {
     });
   });
 
+  group('QQ 收藏一键下载', () {
+    testWidgets('按默认音质提交全部未匹配收藏，不重复下载本地歌曲', (tester) async {
+      final localFavorite = _localSong(
+        id: 'local-only',
+        title: '本地收藏',
+        artist: '本地歌手',
+        isFavorite: true,
+      );
+      final onlineA = _qqOnlineSong(
+        mid: 'download-a',
+        title: '云端收藏一',
+        artist: '歌手一',
+      );
+      final onlineB = _qqOnlineSong(
+        mid: 'download-b',
+        title: '云端收藏二',
+        artist: '歌手二',
+      );
+      seedStorage(
+        localSongs: [localFavorite],
+        qqConfig: const QQMusicConfig(uin: '123456'),
+        qqFavoritesCache: [onlineA, onlineB],
+      );
+
+      final library = LibraryNotifier(storageService);
+      final service = QQMusicDownloadService();
+      final downloadNotifier = _RecordingDownloadNotifier(
+        storageService,
+        service,
+        library,
+      );
+      addTearDown(() {
+        library.dispose();
+        service.dispose();
+      });
+      final container = createContainer(downloadNotifier: downloadNotifier);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: Scaffold(body: FavoritesTab())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('一键下载 QQ 收藏'), findsOneWidget);
+      expect(find.byType(ActionPillButton), findsNothing);
+      expect(find.byTooltip('播放全部'), findsOneWidget);
+      expect(find.byTooltip('随机播放'), findsOneWidget);
+      expect(find.byTooltip('拖动排序'), findsOneWidget);
+      expect(find.byTooltip('批量选择'), findsOneWidget);
+      expect(find.text('同步云端'), findsNothing);
+
+      await tester.tap(find.byTooltip('收藏操作'));
+      await tester.pumpAndSettle();
+      expect(find.text('随机播放'), findsOneWidget);
+      expect(find.text('同步 QQ 音乐收藏'), findsOneWidget);
+      expect(find.text('一键下载 QQ 收藏'), findsOneWidget);
+      await tester.tapAt(const Offset(8, 500));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('一键下载 QQ 收藏'));
+      await tester.pumpAndSettle();
+
+      expect(downloadNotifier.callCount, 1);
+      expect(downloadNotifier.quality, QQMusicStreamQuality.high);
+      expect(downloadNotifier.songs?.map((song) => song.qqSongMid), [
+        'download-a',
+        'download-b',
+      ]);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.textContaining('收藏下载完成：成功 2 首'), findsOneWidget);
+    });
+  });
+
+  group('收藏页批量操作', () {
+    testWidgets('批量选择后仅下载勾选的未匹配收藏', (tester) async {
+      final localFavorite = _localSong(
+        id: 'local-only',
+        title: '本地收藏',
+        artist: '本地歌手',
+        isFavorite: true,
+      );
+      final onlineA = _qqOnlineSong(
+        mid: 'download-a',
+        title: '云端收藏一',
+        artist: '歌手一',
+      );
+      final onlineB = _qqOnlineSong(
+        mid: 'download-b',
+        title: '云端收藏二',
+        artist: '歌手二',
+      );
+      seedStorage(
+        localSongs: [localFavorite],
+        qqConfig: const QQMusicConfig(uin: '123456'),
+        qqFavoritesCache: [onlineA, onlineB],
+      );
+
+      final library = LibraryNotifier(storageService);
+      final service = QQMusicDownloadService();
+      final downloadNotifier = _RecordingDownloadNotifier(
+        storageService,
+        service,
+        library,
+      );
+      addTearDown(() {
+        library.dispose();
+        service.dispose();
+      });
+      final container = createContainer(downloadNotifier: downloadNotifier);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: Scaffold(body: FavoritesTab())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('批量选择'));
+      await tester.pumpAndSettle();
+      expect(find.text('已选 0 首'), findsOneWidget);
+
+      await tester.tap(find.text('云端收藏一'));
+      await tester.pumpAndSettle();
+      expect(find.text('已选 1 首'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('批量下载'));
+      await tester.pumpAndSettle();
+
+      expect(downloadNotifier.callCount, 1);
+      expect(downloadNotifier.songs?.map((song) => song.qqSongMid), [
+        'download-a',
+      ]);
+      expect(find.text('已选 0 首'), findsNothing);
+    });
+
+    testWidgets('收藏页拖动排序保存手动顺序', (tester) async {
+      final onlineA = _qqOnlineSong(mid: 'a', title: '甲', artist: '歌手一');
+      final onlineB = _qqOnlineSong(mid: 'b', title: '乙', artist: '歌手二');
+      final onlineC = _qqOnlineSong(mid: 'c', title: '丙', artist: '歌手三');
+      seedStorage(
+        qqConfig: const QQMusicConfig(uin: '123456'),
+        qqFavoritesCache: [onlineA, onlineB, onlineC],
+      );
+      final container = createContainer();
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: Scaffold(body: FavoritesTab())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('拖动排序'));
+      await tester.pumpAndSettle();
+      expect(find.text('拖动歌曲右侧手柄调整顺序'), findsOneWidget);
+
+      final handle = find.byIcon(Icons.drag_handle_rounded).first;
+      final gesture = await tester.startGesture(tester.getCenter(handle));
+      await tester.pump(const Duration(milliseconds: 200));
+      await gesture.moveBy(const Offset(0, 130));
+      await tester.pump(const Duration(milliseconds: 200));
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(container.read(favoritesManualOrderProvider), [
+        'qq_b',
+        'qq_a',
+        'qq_c',
+      ]);
+
+      await tester.tap(find.text('完成'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('拖动排序'), findsOneWidget);
+    });
+
+    testWidgets('收藏页全选可再次点击取消', (tester) async {
+      final onlineA = _qqOnlineSong(mid: 'a', title: '甲', artist: '歌手一');
+      final onlineB = _qqOnlineSong(mid: 'b', title: '乙', artist: '歌手二');
+      seedStorage(
+        qqConfig: const QQMusicConfig(uin: '123456'),
+        qqFavoritesCache: [onlineA, onlineB],
+      );
+      final container = createContainer();
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: Scaffold(body: FavoritesTab())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('批量选择'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('全选'));
+      await tester.pumpAndSettle();
+      expect(find.text('已选 2 首'), findsOneWidget);
+      expect(find.byTooltip('取消全选'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('取消全选'));
+      await tester.pumpAndSettle();
+      expect(find.text('已选 0 首'), findsOneWidget);
+      expect(find.byTooltip('全选'), findsOneWidget);
+
+      expect(find.byType(RefreshIndicator), findsNothing);
+    });
+  });
+
+  group('收藏页定位当前播放', () {
+    testWidgets('收藏页定位使用真实行高并把目标歌曲滚动到列表中央', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final favorites = List<Song>.generate(
+        200,
+        (i) => _localSong(
+          id: 'fav-$i',
+          title: '收藏歌曲 $i',
+          artist: '歌手',
+          isFavorite: true,
+        ),
+      );
+      seedStorage(localSongs: favorites);
+      final container = createContainer(
+        overrides: [
+          currentSongProvider.overrideWith(
+            (ref) => Stream.value(favorites[120]),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: Scaffold(body: FavoritesTab())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final listView = tester.widget<ListView>(find.byType(ListView));
+      expect(
+        listView.itemExtent,
+        SongTile.listItemExtent(tester.element(find.byType(ListView))),
+      );
+
+      await tester.tap(find.byTooltip('定位当前播放'));
+      await tester.pumpAndSettle();
+
+      final targetTile = find.widgetWithText(SongTile, '收藏歌曲 120');
+      expect(targetTile, findsOneWidget);
+      final listRect = tester.getRect(find.byType(ListView));
+      final targetRect = tester.getRect(targetTile);
+      expect(
+        (targetRect.center.dy - listRect.center.dy).abs(),
+        lessThanOrEqualTo(2.1),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('本地未匹配歌曲页', () {
     testWidgets('未绑定 QQ 音乐时引导连接', (tester) async {
       final container = createContainer();
@@ -517,7 +848,7 @@ void main() {
   });
 
   group('首页右上角更多菜单与桌面顶栏入口', () {
-    testWidgets('移动端：右上角「三个点」更多菜单包含「本地未匹配歌曲」且可跳转', (tester) async {
+    testWidgets('移动端：设置页「更多功能」包含「本地未匹配歌曲」且可跳转', (tester) async {
       tester.view.physicalSize = const Size(400, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -542,10 +873,17 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 4));
 
-      await tester.tap(find.byTooltip('更多功能'));
+      // 首页 AppBar 不再有「更多功能」菜单，只保留设置入口。
+      expect(find.byTooltip('更多功能'), findsNothing);
+      await tester.tap(find.byTooltip('设置'));
       await tester.pumpAndSettle();
 
-      expect(find.text('本地未匹配歌曲'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('本地未匹配歌曲'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('更多功能'), findsOneWidget);
       expect(find.text('1'), findsWidgets);
 
       await tester.tap(find.text('本地未匹配歌曲'));
@@ -657,4 +995,38 @@ void main() {
       expect(find.text('茶花开了'), findsOneWidget);
     });
   });
+}
+
+class _RecordingDownloadNotifier extends QQMusicDownloadNotifier {
+  _RecordingDownloadNotifier(super.storage, super.service, super.library);
+
+  int callCount = 0;
+  List<Song>? songs;
+  QQMusicStreamQuality? quality;
+
+  @override
+  Future<QQMusicBatchDownloadResult> enqueueAll(
+    Iterable<Song> songs, {
+    QQMusicStreamQuality? quality,
+  }) async {
+    callCount++;
+    this.songs = List<Song>.of(songs);
+    this.quality = quality;
+    final tasks = [
+      for (final song in this.songs!)
+        QQMusicDownloadTask(
+          key: QQMusicDownloadNotifier.keyFor(song),
+          song: song,
+          quality: quality!,
+          status: QQMusicDownloadStatus.completed,
+          directory: '/downloads',
+        ),
+    ];
+    return QQMusicBatchDownloadResult(
+      tasks: tasks,
+      newlyQueuedCount: tasks.length,
+      alreadyActiveCount: 0,
+      duplicateCount: 0,
+    );
+  }
 }

@@ -1,8 +1,10 @@
 import 'dart:io';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
+
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/app_toast.dart';
 import '../../providers/audio_provider.dart';
@@ -13,16 +15,18 @@ class NotificationPlayerSettingsPage extends ConsumerStatefulWidget {
   const NotificationPlayerSettingsPage({super.key});
 
   @override
-  ConsumerState<NotificationPlayerSettingsPage> createState() => _NotificationPlayerSettingsPageState();
+  ConsumerState<NotificationPlayerSettingsPage> createState() =>
+      _NotificationPlayerSettingsPageState();
 }
 
-class _NotificationPlayerSettingsPageState extends ConsumerState<NotificationPlayerSettingsPage>
+class _NotificationPlayerSettingsPageState
+    extends ConsumerState<NotificationPlayerSettingsPage>
     with WidgetsBindingObserver {
   bool _hasNotificationPermission = false;
   bool _hasBatteryExemption = false;
   bool _isLoading = true;
-  // 水墨专属通知栏（自定义卡片）开关；系统原生媒体通知始终存在，不受此开关影响。
-  bool _customEnabled = true;
+  // 水墨专属通知栏（自定义卡片）默认关闭；系统原生媒体通知不受此开关影响。
+  bool _customEnabled = false;
 
   @override
   void initState() {
@@ -59,7 +63,8 @@ class _NotificationPlayerSettingsPageState extends ConsumerState<NotificationPla
       final notifStatus = await Permission.notification.status;
       bool batteryGranted = true;
       if (!kIsWeb && Platform.isAndroid) {
-        final batteryStatus = await Permission.ignoreBatteryOptimizations.status;
+        final batteryStatus =
+            await Permission.ignoreBatteryOptimizations.status;
         batteryGranted = batteryStatus.isGranted;
       }
 
@@ -188,9 +193,7 @@ class _NotificationPlayerSettingsPageState extends ConsumerState<NotificationPla
     final appColors = AppColors.of(context);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('通知栏音乐播放器'),
-      ),
+      appBar: AppBar(title: const Text('通知栏音乐播放器')),
       body: Stack(
         children: [
           _isLoading
@@ -205,204 +208,218 @@ class _NotificationPlayerSettingsPageState extends ConsumerState<NotificationPla
                       MediaQuery.paddingOf(context).bottom + 104,
                     ),
                     children: [
-                // 1. Enable Switch Card
-                Card(
-                  elevation: 0,
-                  color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                      // 1. Enable Switch Card
+                      Card(
+                        elevation: 0,
+                        color: theme.colorScheme.surfaceContainerHighest
+                            .withValues(alpha: 0.5),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text(
-                                '水墨专属通知栏',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      '水墨专属通知栏',
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      !_hasNotificationPermission
+                                          ? '通知权限未开启，开启开关将先申请权限'
+                                          : _customEnabled
+                                          ? '播放时同时显示水墨专属卡片与系统原生媒体通知'
+                                          : '已关闭，仅显示系统原生媒体通知（锁屏/控制中心/蓝牙）',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: !_hasNotificationPermission
+                                            ? theme.colorScheme.error
+                                            : _customEnabled
+                                            ? appColors.success
+                                            : theme
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                !_hasNotificationPermission
-                                    ? '通知权限未开启，开启开关将先申请权限'
-                                    : _customEnabled
-                                        ? '播放时同时显示水墨专属卡片与系统原生媒体通知'
-                                        : '已关闭，仅显示系统原生媒体通知（锁屏/控制中心/蓝牙）',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: !_hasNotificationPermission
-                                      ? theme.colorScheme.error
-                                      : _customEnabled
-                                          ? appColors.success
-                                          : theme.colorScheme.onSurfaceVariant,
-                                ),
+                              Switch(
+                                value: _customEnabled,
+                                onChanged: _setCustomEnabled,
                               ),
                             ],
                           ),
                         ),
-                        Switch(
-                          value: _customEnabled,
-                          onChanged: _setCustomEnabled,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 24),
-
-                // 2. Style Selector Section (Matching the QQ Music UI Style)
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(
-                    '播放器样式',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.2,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-                    final stackCards = constraints.maxWidth < 360 || textScale > 1.35;
-                    final inkwashCard = _buildStyleCard(
-                      context,
-                      title: '水墨专属通知栏',
-                      subtitle: '专为小米HyperOS / 国产深度定制ROM优化，常驻通知中心',
-                      isSelected: _customEnabled,
-                      icon: Icons.brush_rounded,
-                      accentColor: theme.colorScheme.primary,
-                      onTap: () => _setCustomEnabled(true),
-                    );
-                    final nativeCard = _buildStyleCard(
-                      context,
-                      title: '系统原生媒体流',
-                      subtitle: '遵循 Android MediaSession 标准规范，支持蓝牙与车机',
-                      isSelected: !_customEnabled,
-                      icon: Icons.phone_android_rounded,
-                      accentColor: theme.colorScheme.tertiary,
-                      onTap: () => _setCustomEnabled(false),
-                    );
-                    if (stackCards) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          inkwashCard,
-                          const SizedBox(height: 12),
-                          nativeCard,
-                        ],
-                      );
-                    }
-                    return IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(child: inkwashCard),
-                          const SizedBox(width: 12),
-                          Expanded(child: nativeCard),
-                        ],
                       ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 8),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(
-                    '系统原生媒体通知始终开启（受系统通知权限控制），负责锁屏、控制中心与蓝牙/车机媒体卡片；水墨专属卡片可在此开关。两者可同时显示，也可只保留原生通知。',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: theme.colorScheme.onSurfaceVariant,
-                      height: 1.4,
-                    ),
-                  ),
-                ),
 
-                const SizedBox(height: 28),
+                      const SizedBox(height: 24),
 
-                // 3. System Adaptation Guide (HyperOS / MIUI / ColorOS / OriginOS / EMUI)
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(
-                    '常见手机系统适配排查',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.2,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
+                      // 2. Style Selector Section (Matching the QQ Music UI Style)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 4),
+                        child: Text(
+                          '播放器样式',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.2,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
 
-                _buildGuideCard(
-                  context,
-                  icon: Icons.notifications_active_outlined,
-                  title: '1. 通知权限与渠道',
-                  desc: '确保系统设置中允许「水月音」发送通知，并开启「播放控制」渠道。',
-                  isGood: _hasNotificationPermission,
-                  goodText: '已授权',
-                  actionText: '去授权',
-                  onAction: _requestNotificationPermission,
-                ),
-                const SizedBox(height: 10),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final textScale = MediaQuery.textScalerOf(context)
+                              .scale(1.0);
+                          final stackCards =
+                              constraints.maxWidth < 360 || textScale > 1.35;
+                          final inkwashCard = _buildStyleCard(
+                            context,
+                            title: '水墨专属通知栏',
+                            subtitle: '专为小米HyperOS / 国产深度定制ROM优化，常驻通知中心',
+                            isSelected: _customEnabled,
+                            icon: Icons.brush_rounded,
+                            accentColor: theme.colorScheme.primary,
+                            onTap: () => _setCustomEnabled(true),
+                          );
+                          final nativeCard = _buildStyleCard(
+                            context,
+                            title: '系统原生媒体流',
+                            subtitle:
+                                '默认播放器，遵循 Android MediaSession 标准规范，支持蓝牙与车机',
+                            isSelected: !_customEnabled,
+                            icon: Icons.phone_android_rounded,
+                            accentColor: theme.colorScheme.tertiary,
+                            onTap: () => _setCustomEnabled(false),
+                          );
+                          if (stackCards) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                inkwashCard,
+                                const SizedBox(height: 12),
+                                nativeCard,
+                              ],
+                            );
+                          }
+                          return IntrinsicHeight(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(child: inkwashCard),
+                                const SizedBox(width: 12),
+                                Expanded(child: nativeCard),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Text(
+                          '默认使用系统原生媒体通知（受系统通知权限控制），负责锁屏、控制中心与蓝牙/车机媒体卡片；水墨专属卡片默认关闭，可在此显式开启。两者可同时显示，也可只保留原生通知。',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: theme.colorScheme.onSurfaceVariant,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
 
-                _buildGuideCard(
-                  context,
-                  icon: Icons.battery_charging_full_rounded,
-                  title: '2. 忽略电池优化（无限制后台）',
-                  desc: '若通知栏显示「省电模式」，系统可能会限制后台播放卡片。点击右侧直接申请系统白名单或设为「无限制」。',
-                  isGood: _hasBatteryExemption,
-                  goodText: '已豁免',
-                  actionText: _hasBatteryExemption ? '已开启' : '去申请',
-                  // 已在白名单时点击不再重复发起系统权限请求，只确认状态。
-                  onAction: () {
-                    if (_hasBatteryExemption) {
-                      AppToast.show(
+                      const SizedBox(height: 28),
+
+                      // 3. System Adaptation Guide (HyperOS / MIUI / ColorOS / OriginOS / EMUI)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 4),
+                        child: Text(
+                          '常见手机系统适配排查',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.2,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      _buildGuideCard(
                         context,
-                        '已在电池优化白名单中，无需重复申请',
-                        icon: Icons.check_circle_rounded,
-                      );
-                    } else {
-                      _requestBatteryOptimization();
-                    }
-                  },
-                ),
-                const SizedBox(height: 10),
+                        icon: Icons.notifications_active_outlined,
+                        title: '1. 通知权限与渠道',
+                        desc: '确保系统设置中允许「水月音」发送通知，并开启「播放控制」渠道。',
+                        isGood: _hasNotificationPermission,
+                        goodText: '已授权',
+                        actionText: '去授权',
+                        onAction: _requestNotificationPermission,
+                      ),
+                      const SizedBox(height: 10),
 
-                _buildGuideCard(
-                  context,
-                  icon: Icons.tune_rounded,
-                  title: '3. 控制中心媒体播放器卡片',
-                  desc: '部分手机（如小米/OPPO/vivo）需在「系统设置 -> 通知与控制中心」中开启「媒体播放器 / 媒体控制」开关。',
-                  actionText: '了解',
-                  onAction: () => openAppSettings(),
-                ),
+                      _buildGuideCard(
+                        context,
+                        icon: Icons.battery_charging_full_rounded,
+                        title: '2. 忽略电池优化（无限制后台）',
+                        desc:
+                            '若通知栏显示「省电模式」，系统可能会限制后台播放卡片。点击右侧直接申请系统白名单或设为「无限制」。',
+                        isGood: _hasBatteryExemption,
+                        goodText: '已豁免',
+                        actionText: _hasBatteryExemption ? '已开启' : '去申请',
+                        // 已在白名单时点击不再重复发起系统权限请求，只确认状态。
+                        onAction: () {
+                          if (_hasBatteryExemption) {
+                            AppToast.show(
+                              context,
+                              '已在电池优化白名单中，无需重复申请',
+                              icon: Icons.check_circle_rounded,
+                            );
+                          } else {
+                            _requestBatteryOptimization();
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 10),
 
-                const SizedBox(height: 24),
+                      _buildGuideCard(
+                        context,
+                        icon: Icons.tune_rounded,
+                        title: '3. 控制中心媒体播放器卡片',
+                        desc: '部分手机（如小米/OPPO/vivo）需在「系统设置 -> 通知与控制中心」中开启「媒体播放器 / 媒体控制」开关。',
+                        actionText: '了解',
+                        onAction: () => openAppSettings(),
+                      ),
 
-                // 4. Open App Settings Button
-                FilledButton.tonalIcon(
-                  onPressed: () => openAppSettings(),
-                  icon: const Icon(Icons.settings_outlined),
-                  label: const Text('打开系统应用详情设置'),
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      const SizedBox(height: 24),
+
+                      // 4. Open App Settings Button
+                      FilledButton.tonalIcon(
+                        onPressed: () => openAppSettings(),
+                        icon: const Icon(Icons.settings_outlined),
+                        label: const Text('打开系统应用详情设置'),
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 32),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 32),
-              ],
-            ),
-            ),
           const Positioned(
             left: 0,
             right: 0,
@@ -464,13 +481,20 @@ class _NotificationPlayerSettingsPageState extends ConsumerState<NotificationPla
                       child: Icon(icon, size: 22, color: accentColor),
                     ),
                     if (isSelected)
-                      Icon(Icons.check_circle_rounded, color: accentColor, size: 22),
+                      Icon(
+                        Icons.check_circle_rounded,
+                        color: accentColor,
+                        size: 22,
+                      ),
                   ],
                 ),
                 const SizedBox(height: 12),
                 Text(
                   title,
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -541,7 +565,10 @@ class _NotificationPlayerSettingsPageState extends ConsumerState<NotificationPla
                       if (isGood == true) ...[
                         const SizedBox(width: 8),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             color: appColors.success.withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(6),
@@ -574,7 +601,10 @@ class _NotificationPlayerSettingsPageState extends ConsumerState<NotificationPla
             TextButton(
               onPressed: onAction,
               style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 minimumSize: const Size(48, 36),
               ),
               child: Text(actionText),

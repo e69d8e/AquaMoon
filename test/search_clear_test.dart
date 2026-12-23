@@ -156,7 +156,7 @@ void main() {
 
       // Flutter's default keeps touch taps outside the field focused on
       // mobile; the explicit onTapOutside must drop it.
-      await tester.tap(find.byTooltip('排序与更多操作'));
+      await tester.tap(find.byTooltip('更多操作'));
       await tester.pumpAndSettle();
 
       expect(searchFieldFocused(), isFalse);
@@ -168,13 +168,13 @@ void main() {
       await tester.enterText(find.byType(TextField), '晴');
       await tester.pump();
 
-      await tester.tap(find.byTooltip('排序与更多操作'));
+      await tester.tap(find.byTooltip('更多操作'));
       await tester.pumpAndSettle();
 
       // Close the popup via the modal barrier.
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('排序与更多操作'), findsOneWidget);
+      expect(find.byTooltip('更多操作'), findsOneWidget);
 
       expect(searchFieldFocused(), isFalse);
     });

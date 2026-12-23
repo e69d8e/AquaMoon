@@ -44,7 +44,7 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
 
   void _animateToPage(int page) {
     if (!_pageController.hasClients) return;
-    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+    if (_shouldReduceMotion(context)) {
       _pageController.jumpToPage(page);
       return;
     }
@@ -53,6 +53,23 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
       duration: const Duration(milliseconds: 340),
       curve: Curves.easeOutCubic,
     );
+  }
+
+  bool _shouldReduceMotion(BuildContext context) {
+    final mediaQuery = MediaQuery.maybeOf(context);
+    return (mediaQuery?.disableAnimations ?? false) ||
+        (mediaQuery?.accessibleNavigation ?? false);
+  }
+
+  double _pagePosition() {
+    if (!_pageController.hasClients ||
+        !_pageController.position.hasContentDimensions ||
+        !_pageController.position.hasViewportDimension) {
+      return _currentPage.toDouble();
+    }
+    return (_pageController.page ?? _currentPage.toDouble())
+        .clamp(0.0, 1.0)
+        .toDouble();
   }
 
   Future<void> _saveCurrentCover(Song song) async {
@@ -488,80 +505,86 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
             },
             children: [
               // Page 0: 封面 + 歌曲信息 + 收藏 + 双行歌词预览
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 28),
-                child: Column(
-                  children: [
-                    const Spacer(flex: 2),
-                    _buildArtworkFrame(
-                      context,
-                      song: song,
-                      size: coverSize,
-                      isPlaying: isPlaying,
-                    ),
-                    const Spacer(flex: 2),
-                    _buildTrackMetaRow(context, song),
-                    const SizedBox(height: 16),
-                    _FullPlayerLyricPreview(
-                      primaryTextColor: colorScheme.onSurface,
-                      secondaryTextColor: colorScheme.onSurfaceVariant,
-                      onTap: () => _animateToPage(1),
-                    ),
-                    const Spacer(flex: 1),
-                  ],
+              _buildPageTransition(
+                index: 0,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 28),
+                  child: Column(
+                    children: [
+                      const Spacer(flex: 2),
+                      _buildArtworkFrame(
+                        context,
+                        song: song,
+                        size: coverSize,
+                        isPlaying: isPlaying,
+                      ),
+                      const Spacer(flex: 2),
+                      _buildTrackMetaRow(context, song),
+                      const SizedBox(height: 16),
+                      _FullPlayerLyricPreview(
+                        primaryTextColor: colorScheme.onSurface,
+                        secondaryTextColor: colorScheme.onSurfaceVariant,
+                        onTap: () => _animateToPage(1),
+                      ),
+                      const Spacer(flex: 1),
+                    ],
+                  ),
                 ),
               ),
 
               // Page 1: 紧凑曲目头 + 全屏滚动歌词
-              Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 4, 16, 4),
-                    child: Row(
-                      children: [
-                        SongArtwork(song: song, size: 36, borderRadius: 8),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                song.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: colorScheme.onSurface,
+              _buildPageTransition(
+                index: 1,
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 4, 16, 4),
+                      child: Row(
+                        children: [
+                          SongArtwork(song: song, size: 36, borderRadius: 8),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  song.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: colorScheme.onSurface,
+                                  ),
                                 ),
-                              ),
-                              Text(
-                                song.artist,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: colorScheme.onSurfaceVariant,
+                                Text(
+                                  song.artist,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                        _buildFavoriteButton(context, song),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: TickerMode(
-                      enabled: _currentPage == 1,
-                      child: LyricsView(
-                        song: song,
-                        onTapBackground: () => _animateToPage(0),
+                          _buildFavoriteButton(context, song),
+                        ],
                       ),
                     ),
-                  ),
-                ],
+                    Expanded(
+                      child: TickerMode(
+                        enabled: _currentPage == 1,
+                        child: LyricsView(
+                          song: song,
+                          onTapBackground: () => _animateToPage(0),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -593,78 +616,133 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
     );
   }
 
+  Widget _buildPageTransition({required int index, required Widget child}) {
+    return AnimatedBuilder(
+      key: ValueKey('player_page_transition_$index'),
+      animation: _pageController,
+      child: child,
+      builder: (context, child) {
+        final reduceMotion = _shouldReduceMotion(context);
+        final distance = (_pagePosition() - index)
+            .abs()
+            .clamp(0.0, 1.0)
+            .toDouble();
+        final visibility = 1.0 - distance;
+
+        return Opacity(
+          key: ValueKey('player_page_opacity_$index'),
+          opacity: reduceMotion ? 1.0 : 0.60 + (0.40 * visibility),
+          child: Transform.scale(
+            scale: reduceMotion ? 1.0 : 0.985 + (0.015 * visibility),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildPageModePill(BuildContext context) {
     final theme = Theme.of(context);
     final appColors = AppColors.of(context);
     final isLight = theme.brightness == Brightness.light;
-
-    Widget tabButton(String label, int index) {
-      final selected = _currentPage == index;
-      return Semantics(
-        button: true,
-        selected: selected,
-        label: label,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            onTap: () => _animateToPage(index),
-            borderRadius: BorderRadius.circular(16),
-            child: AnimatedContainer(
-              duration: motionDuration(
-                context,
-                const Duration(milliseconds: 220),
-              ),
-              curve: Curves.easeOutCubic,
-              constraints: const BoxConstraints(minHeight: 36),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: selected
-                    ? theme.colorScheme.surface.withValues(
-                        alpha: isLight ? 0.92 : 0.85,
-                      )
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: selected
-                    ? [
-                        BoxShadow(
-                          color: Colors.black.withValues(
-                            alpha: isLight ? 0.06 : 0.25,
-                          ),
-                          blurRadius: 6,
-                          offset: const Offset(0, 1),
-                        ),
-                      ]
-                    : null,
-              ),
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected
-                      ? theme.colorScheme.onSurface
-                      : theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
+    final colorScheme = theme.colorScheme;
 
     return Container(
-      padding: const EdgeInsets.all(3),
+      width: 168,
+      height: 40,
       decoration: BoxDecoration(
-        color: theme.colorScheme.onSurface.withValues(
-          alpha: isLight ? 0.06 : 0.10,
+        color: colorScheme.surfaceContainerHighest.withValues(
+          alpha: isLight ? 0.48 : 0.36,
         ),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: appColors.glassBorder, width: 0.8),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [tabButton('封面', 0), tabButton('歌词', 1)],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final segmentWidth = constraints.maxWidth / 2;
+
+          return AnimatedBuilder(
+            animation: _pageController,
+            builder: (context, child) {
+              final page = _pagePosition();
+
+              Widget tabButton(String label, IconData icon, int index) {
+                final selected = page.round() == index;
+                final emphasis = (1.0 - (page - index).abs())
+                    .clamp(0.0, 1.0)
+                    .toDouble();
+                final foreground =
+                    Color.lerp(
+                      colorScheme.onSurfaceVariant,
+                      colorScheme.primary,
+                      Curves.easeOut.transform(emphasis),
+                    ) ??
+                    colorScheme.onSurfaceVariant;
+                final semanticKey = index == 0 ? 'cover' : 'lyrics';
+
+                return Expanded(
+                  child: Semantics(
+                    key: ValueKey('player_page_mode_$semanticKey'),
+                    label: label,
+                    button: true,
+                    selected: selected,
+                    excludeSemantics: true,
+                    onTap: () => _animateToPage(index),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        onTap: () => _animateToPage(index),
+                        borderRadius: BorderRadius.circular(16),
+                        child: SizedBox.expand(
+                          child: Center(
+                            child: Icon(icon, size: 19, color: foreground),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }
+
+              return Stack(
+                children: [
+                  Positioned(
+                    left: (segmentWidth * page) + 3,
+                    top: 3,
+                    bottom: 3,
+                    width: segmentWidth - 6,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        key: const ValueKey('player_page_mode_indicator'),
+                        decoration: BoxDecoration(
+                          color: colorScheme.surface.withValues(
+                            alpha: isLight ? 0.94 : 0.88,
+                          ),
+                          borderRadius: BorderRadius.circular(16),
+                          boxShadow: [
+                            BoxShadow(
+                              color: colorScheme.shadow.withValues(
+                                alpha: isLight ? 0.07 : 0.20,
+                              ),
+                              blurRadius: 6,
+                              offset: const Offset(0, 1),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      tabButton('封面', Icons.image_outlined, 0),
+                      tabButton('歌词', Icons.lyrics_outlined, 1),
+                    ],
+                  ),
+                ],
+              );
+            },
+          );
+        },
       ),
     );
   }
@@ -799,55 +877,28 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
   }) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final isModeHighlighted = playbackMode != PlaybackMode.sequence;
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        // 1. 循环模式（Stack 置底小圆点，保持五键中轴严格水平对齐）
-        SizedBox(
-          width: 48,
-          height: 48,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              IconButton(
-                icon: Icon(
-                  _getModeIcon(playbackMode),
-                  size: 23,
-                  color: isModeHighlighted
-                      ? colorScheme.primary
-                      : colorScheme.onSurface.withValues(alpha: 0.72),
-                ),
-                tooltip: playbackMode.label,
-                onPressed: () {
-                  ref.read(audioControllerProvider).togglePlaybackMode();
-                  final nextMode = playbackMode.next();
-                  AppToast.show(
-                    context,
-                    nextMode.label,
-                    icon: _getModeIcon(nextMode),
-                    duration: const Duration(milliseconds: 1000),
-                  );
-                },
-              ),
-              Positioned(
-                bottom: 5,
-                child: AnimatedContainer(
-                  duration: motionDuration(
-                    context,
-                    const Duration(milliseconds: 200),
-                  ),
-                  width: isModeHighlighted ? 4 : 0,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: colorScheme.primary,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ),
-            ],
+        // 1. 循环模式（只保留图标本身，不随模式变色、不再附加圆点）
+        IconButton(
+          icon: Icon(
+            _getModeIcon(playbackMode),
+            size: 23,
+            color: colorScheme.onSurface.withValues(alpha: 0.72),
           ),
+          tooltip: playbackMode.label,
+          onPressed: () {
+            ref.read(audioControllerProvider).togglePlaybackMode();
+            final nextMode = playbackMode.next();
+            AppToast.show(
+              context,
+              nextMode.label,
+              icon: _getModeIcon(nextMode),
+              duration: const Duration(milliseconds: 1000),
+            );
+          },
         ),
 
         // 2. 上一首
@@ -951,6 +1002,12 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
           case 'sleep_timer':
             _showSleepTimerSheet();
             break;
+          case 'playback_speed':
+            _showPlaybackSpeedSheet();
+            break;
+          case 'volume':
+            _showVolumeSheet();
+            break;
           case 'save_cover':
             _saveCurrentCover(song);
             break;
@@ -1039,6 +1096,26 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
             ],
           ),
         ),
+        PopupMenuItem(
+          value: 'playback_speed',
+          child: Row(
+            children: [
+              Icon(Icons.speed_rounded, size: 18),
+              SizedBox(width: 10),
+              Text('播放速度'),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'volume',
+          child: Row(
+            children: [
+              Icon(Icons.volume_up_outlined, size: 18),
+              SizedBox(width: 10),
+              Text('音量调节'),
+            ],
+          ),
+        ),
         PopupMenuDivider(),
         PopupMenuItem(
           value: 'save_cover',
@@ -1115,6 +1192,240 @@ class _FullPlayerPageState extends ConsumerState<FullPlayerPage> {
       case PlaybackMode.shuffle:
         return Icons.shuffle_rounded;
     }
+  }
+
+  void _showPlaybackSpeedSheet() {
+    final controller = ref.read(audioControllerProvider);
+    final initial = ref.read(playbackStateStreamProvider).valueOrNull?.speed;
+    var speed = (initial != null && initial.isFinite && initial >= 0.5)
+        ? initial.clamp(0.5, 2.0).toDouble()
+        : 1.0;
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            Future<void> applySpeed(double value) async {
+              setSheetState(() => speed = value);
+              await controller.setSpeed(value);
+              if (!context.mounted) return;
+              AppToast.show(
+                context,
+                '播放速度 ${value.toStringAsFixed(2)}×',
+                icon: Icons.speed_rounded,
+                duration: const Duration(milliseconds: 1200),
+              );
+            }
+
+            return GlassContainer(
+              enableBlur: false,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24),
+              ),
+              child: SafeArea(
+                top: false,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ModalSheetHeader(
+                        leading: Icon(
+                          Icons.speed_rounded,
+                          size: 20,
+                          color: theme.colorScheme.primary,
+                        ),
+                        title: const Text(
+                          '播放速度',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        trailingActions: [
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: Text(
+                              '${speed.toStringAsFixed(2)}×',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                                color: theme.colorScheme.primary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const Divider(height: 1),
+                      Slider(
+                        key: const ValueKey('player_speed_slider'),
+                        value: speed,
+                        min: 0.5,
+                        max: 2.0,
+                        divisions: 15,
+                        label: '${speed.toStringAsFixed(1)}×',
+                        onChanged: (value) =>
+                            setSheetState(() => speed = value),
+                        onChangeEnd: applySpeed,
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 24),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text('0.5×', style: TextStyle(fontSize: 12)),
+                            Text('2.0×', style: TextStyle(fontSize: 12)),
+                          ],
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final preset in const [
+                              0.75,
+                              1.0,
+                              1.25,
+                              1.5,
+                              2.0,
+                            ])
+                              ChoiceChip(
+                                label: Text('$preset×'),
+                                selected: (speed - preset).abs() < 0.01,
+                                onSelected: (_) => applySpeed(preset),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showVolumeSheet() {
+    final controller = ref.read(audioControllerProvider);
+    var volume = controller.volume.clamp(0.0, 1.0).toDouble();
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            Future<void> applyVolume(double value) async {
+              setSheetState(() => volume = value);
+              await controller.setVolume(value);
+            }
+
+            return GlassContainer(
+              enableBlur: false,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24),
+              ),
+              child: SafeArea(
+                top: false,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ModalSheetHeader(
+                        leading: Icon(
+                          Icons.volume_up_outlined,
+                          size: 20,
+                          color: theme.colorScheme.primary,
+                        ),
+                        title: const Text(
+                          '音量调节',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        trailingActions: [
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: Text(
+                              '${(volume * 100).round()}%',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                                color: theme.colorScheme.primary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const Divider(height: 1),
+                      Slider(
+                        key: const ValueKey('player_volume_slider'),
+                        value: volume,
+                        min: 0.0,
+                        max: 1.0,
+                        divisions: 20,
+                        label: '${(volume * 100).round()}%',
+                        onChanged: (value) =>
+                            setSheetState(() => volume = value),
+                        onChangeEnd: applyVolume,
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: Text(
+                          '仅调整应用内音量，不改变系统媒体音量。',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final preset in const [
+                              (label: '静音', value: 0.0),
+                              (label: '25%', value: 0.25),
+                              (label: '50%', value: 0.5),
+                              (label: '75%', value: 0.75),
+                              (label: '100%', value: 1.0),
+                            ])
+                              ChoiceChip(
+                                label: Text(preset.label),
+                                selected: (volume - preset.value).abs() < 0.01,
+                                onSelected: (_) => applyVolume(preset.value),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   void _showSleepTimerSheet() {

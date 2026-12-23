@@ -13,6 +13,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.aquamoon.app.notification.CustomNotificationActionReceiver
 import com.aquamoon.app.notification.CustomNotificationManager
+import com.aquamoon.app.notification.DownloadNotificationManager
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -20,6 +21,7 @@ import java.io.File
 
 class MainActivity : AudioServiceActivity() {
     private var customNotificationManager: CustomNotificationManager? = null
+    private var downloadNotificationManager: DownloadNotificationManager? = null
     private var methodChannel: MethodChannel? = null
     private var updaterChannel: MethodChannel? = null
     private var downloadsChannel: MethodChannel? = null
@@ -28,6 +30,7 @@ class MainActivity : AudioServiceActivity() {
         super.onCreate(savedInstanceState)
         createNotificationChannels()
         customNotificationManager = CustomNotificationManager(this)
+        downloadNotificationManager = DownloadNotificationManager(this)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -93,6 +96,28 @@ class MainActivity : AudioServiceActivity() {
                         } catch (e: Exception) {
                             result.success(false)
                         }
+                    }
+                }
+                "updateDownloadNotification" -> {
+                    try {
+                        downloadNotificationManager?.showOrUpdate(
+                            title = call.argument<String>("title") ?: "QQ 音乐下载",
+                            text = call.argument<String>("text") ?: "",
+                            isActive = call.argument<Boolean>("isActive") ?: true,
+                            progressPercent = call.argument<Number>("progressPercent")?.toInt(),
+                        )
+                        result.success(true)
+                    } catch (e: Exception) {
+                        // 通知权限或系统服务异常不应传导到 Flutter 下载队列。
+                        result.success(false)
+                    }
+                }
+                "cancelDownloadNotification" -> {
+                    try {
+                        downloadNotificationManager?.cancel()
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
                     }
                 }
                 else -> result.notImplemented()

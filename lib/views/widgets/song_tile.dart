@@ -42,6 +42,9 @@ class SongTile extends ConsumerWidget {
   /// 在行尾显示直达「关联本地音频」的快捷按钮（用于未匹配歌曲页）。
   final bool showQuickLinkAction;
 
+  /// 拖动排序模式：禁用点击播放，行尾显示拖动手柄。
+  final bool reorderMode;
+
   const SongTile({
     super.key,
     required this.song,
@@ -55,6 +58,7 @@ class SongTile extends ConsumerWidget {
     this.onSelectionToggle,
     this.onLongPress,
     this.showQuickLinkAction = false,
+    this.reorderMode = false,
   });
 
   @override
@@ -98,7 +102,9 @@ class SongTile extends ConsumerWidget {
           borderRadius: BorderRadius.circular(12),
           clipBehavior: (isSelected || isCurrent) ? Clip.antiAlias : Clip.none,
           child: InkWell(
-            onTap: selectionMode
+            onTap: reorderMode
+                ? null
+                : selectionMode
                 ? onSelectionToggle
                 : onTap ??
                       () {
@@ -106,7 +112,7 @@ class SongTile extends ConsumerWidget {
                             .read(audioControllerProvider)
                             .playSong(song, queue: contextQueue);
                       },
-            onLongPress: onLongPress,
+            onLongPress: reorderMode ? null : onLongPress,
             borderRadius: BorderRadius.circular(12),
             child: Stack(
               children: [
@@ -252,6 +258,19 @@ class SongTile extends ConsumerWidget {
                       const SizedBox(width: 2),
                       if (selectionMode)
                         const SizedBox(width: 26)
+                      else if (reorderMode)
+                        ReorderableDragStartListener(
+                          index: index ?? 0,
+                          child: Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Icon(
+                              Icons.drag_handle_rounded,
+                              size: 20,
+                              color: theme.colorScheme.onSurfaceVariant
+                                  .withValues(alpha: 0.75),
+                            ),
+                          ),
+                        )
                       else ...[
                         if (showQuickLinkAction &&
                             isQQBound &&

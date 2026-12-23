@@ -86,6 +86,9 @@ class AudioPlayerController {
   Future<void> setVolume(double volume) => _handler.setVolume(volume);
   Future<void> setSpeed(double speed) => _handler.setSpeed(speed);
 
+  /// 当前应用内音量（0.0~1.0）。
+  double get volume => _handler.volume;
+
   void removeQueueItem(int index) => _handler.removeSongFromQueue(index);
   void reorderQueue(int oldIndex, int newIndex) =>
       _handler.reorderQueue(oldIndex, newIndex);
@@ -98,15 +101,13 @@ class AudioPlayerController {
 
   Stream<Duration?> get sleepTimerStream => _handler.sleepTimerStream;
   Duration? get sleepTimerRemaining => _handler.sleepTimerRemaining;
-  void startSleepTimer(Duration duration) =>
-      _handler.startSleepTimer(duration);
+  void startSleepTimer(Duration duration) => _handler.startSleepTimer(duration);
   void cancelSleepTimer() => _handler.cancelSleepTimer();
 
   // --- Audio effects ---
 
   bool get fadeEnabled => _handler.fadeEnabled;
-  Future<void> setFadeEnabled(bool enabled) =>
-      _handler.setFadeEnabled(enabled);
+  Future<void> setFadeEnabled(bool enabled) => _handler.setFadeEnabled(enabled);
   dynamic get equalizer => _handler.equalizer;
   Future<void> setEqualizerEnabled(bool enabled) =>
       _handler.setEqualizerEnabled(enabled);

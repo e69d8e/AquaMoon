@@ -10,6 +10,7 @@ import 'package:aquamoon/services/storage_service.dart';
 import 'package:aquamoon/views/home/tabs/all_songs_tab.dart';
 import 'package:aquamoon/views/player/mini_player.dart';
 import 'package:aquamoon/views/qq_music/qq_music_discovery_page.dart';
+import 'package:aquamoon/views/widgets/glass_container.dart';
 import 'package:aquamoon/views/widgets/song_tile.dart';
 import 'package:aquamoon/views/widgets/ui_helpers.dart';
 import 'package:flutter/material.dart';
@@ -29,7 +30,8 @@ Song _song(int index) {
 }
 
 class _MemoryStorageService extends StorageService {
-  _MemoryStorageService([this._songs = const <Song>[]]);
+  _MemoryStorageService([List<Song> songs = const <Song>[]])
+    : _songs = List<Song>.of(songs);
 
   final List<Song> _songs;
 
@@ -37,11 +39,57 @@ class _MemoryStorageService extends StorageService {
   List<Song> getAllSongs() => _songs;
 
   @override
+  Future<void> deleteSongs(List<String> songIds) async {
+    _songs.removeWhere((s) => songIds.contains(s.id));
+  }
+
+  @override
   Song? getSong(String id) {
     for (final song in _songs) {
       if (song.id == id) return song;
     }
     return null;
+  }
+
+  final List<String> _songManualOrder = [];
+  final List<String> _favoritesManualOrder = [];
+  String? _songSortTypeName;
+  bool _songSortAscending = false;
+
+  @override
+  String? getSongSortTypeName() => _songSortTypeName;
+
+  @override
+  Future<void> saveSongSortTypeName(String name) async {
+    _songSortTypeName = name;
+  }
+
+  @override
+  bool getSongSortAscending() => _songSortAscending;
+
+  @override
+  Future<void> saveSongSortAscending(bool ascending) async {
+    _songSortAscending = ascending;
+  }
+
+  @override
+  List<String> getSongManualOrder() => _songManualOrder;
+
+  @override
+  Future<void> saveSongManualOrder(List<String> songIds) async {
+    _songManualOrder
+      ..clear()
+      ..addAll(songIds);
+  }
+
+  @override
+  List<String> getFavoritesManualOrder() => _favoritesManualOrder;
+
+  @override
+  Future<void> saveFavoritesManualOrder(List<String> songIds) async {
+    _favoritesManualOrder
+      ..clear()
+      ..addAll(songIds);
   }
 
   @override
@@ -119,7 +167,15 @@ void main() {
       SongTile.listItemExtent(tester.element(find.byType(ListView))),
     );
 
-    await tester.tap(find.byTooltip('定位当前播放'));
+    // 定位当前播放只保留一个裸图标，不再有磨砂按钮底托。
+    final locateButton = find.byTooltip('定位当前播放');
+    expect(
+      find.ancestor(of: locateButton, matching: find.byType(GlassContainer)),
+      findsNothing,
+    );
+    expect(tester.getSize(locateButton), const Size(40, 40));
+
+    await tester.tap(locateButton);
     await tester.pumpAndSettle();
 
     final targetTile = find.widgetWithText(SongTile, 'Song 120');
@@ -135,7 +191,7 @@ void main() {
   });
 
   testWidgets(
-    'AllSongsTab controls are touch-sized on mobile and compact on desktop',
+    'AllSongsTab top controls are compact icon buttons on mobile and desktop',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -152,32 +208,37 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      ConstrainedBox pillConstraints() => tester.widget<ConstrainedBox>(
-        find.descendant(
-          of: find.widgetWithText(ActionPillButton, '播放全部'),
-          matching: find.byType(ConstrainedBox),
-        ),
-      );
+      const iconTooltips = ['播放全部', '随机播放', '拖动排序', '批量选择'];
+      for (final tooltip in iconTooltips) {
+        expect(find.byTooltip(tooltip), findsOneWidget, reason: tooltip);
+      }
+      expect(find.byTooltip('排序方式：添加时间'), findsOneWidget);
+      expect(find.byTooltip('更多操作'), findsOneWidget);
+      expect(find.text('1'), findsOneWidget);
+      expect(find.byType(ActionPillButton), findsNothing);
 
-      ConstrainedBox sortConstraints() {
-        final sortButton = find.ancestor(
-          of: find.text('添加时间'),
-          matching: find.byType(InkWell),
-        );
-        return tester.widget<ConstrainedBox>(
-          find.descendant(
-            of: sortButton,
-            matching: find.byType(ConstrainedBox),
-          ),
+      // 顶部操作改用 40x40 的纯图标按钮，不再是整行大按钮。
+      for (final tooltip in [
+        ...iconTooltips,
+        '排序方式：添加时间',
+        '更多操作',
+      ]) {
+        expect(
+          tester.getSize(find.byTooltip(tooltip)).height,
+          lessThanOrEqualTo(40),
+          reason: tooltip,
         );
       }
 
-      expect(pillConstraints().constraints.minHeight, 48);
-      expect(sortConstraints().constraints.minHeight, 48);
-
-      await tester.tap(find.byTooltip('排序与更多操作'));
+      // 排序菜单仍然可用，并新增「手动排序」。
+      await tester.tap(find.byTooltip('排序方式：添加时间'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('批量管理（多选）'));
+      expect(find.text('手动排序'), findsOneWidget);
+      await tester.tap(find.text('按添加时间'));
+      await tester.pumpAndSettle();
+
+      // 批量选择入口是图标按钮，进入后保留完整的多选操作条。
+      await tester.tap(find.byTooltip('批量选择'));
       await tester.pumpAndSettle();
 
       const selectionTooltips = ['退出多选', '全选', '批量收藏', '添加到歌单', '从曲库移除'];
@@ -204,11 +265,148 @@ void main() {
 
       await tester.tap(find.byTooltip('退出多选'));
       await tester.pumpAndSettle();
-      expect(pillConstraints().constraints.minHeight, 36);
-      expect(sortConstraints().constraints.minHeight, 36);
+      expect(find.byTooltip('播放全部'), findsOneWidget);
+      expect(find.byTooltip('批量选择'), findsOneWidget);
+
+      // 拖动排序入口：进入后显示提示条与每行的拖动手柄。
+      await tester.tap(find.byTooltip('拖动排序'));
+      await tester.pumpAndSettle();
+      expect(find.text('拖动歌曲右侧手柄调整顺序'), findsOneWidget);
+      expect(find.byIcon(Icons.drag_handle_rounded), findsOneWidget);
+      await tester.tap(find.text('完成'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('拖动排序'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('AllSongsTab reorder mode drags a row and persists manual order', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final storage = _MemoryStorageService(List<Song>.generate(3, _song));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _allSongsOverrides(storage, null),
+        child: _app(child: const Scaffold(body: AllSongsTab())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('拖动排序'));
+    await tester.pumpAndSettle();
+    expect(find.text('拖动歌曲右侧手柄调整顺序'), findsOneWidget);
+    expect(find.byIcon(Icons.drag_handle_rounded), findsNWidgets(3));
+
+    final handle = find.byIcon(Icons.drag_handle_rounded).first;
+    final gesture = await tester.startGesture(tester.getCenter(handle));
+    await tester.pump(const Duration(milliseconds: 200));
+    await gesture.moveBy(const Offset(0, 130));
+    await tester.pump(const Duration(milliseconds: 200));
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(storage.getSongSortTypeName(), 'manual');
+    expect(storage.getSongManualOrder(), ['song-1', 'song-0', 'song-2']);
+    final titles = tester
+        .widgetList<SongTile>(find.byType(SongTile))
+        .map((tile) => tile.song.title)
+        .toList();
+    expect(titles, ['Song 001', 'Song 000', 'Song 002']);
+
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('拖动排序'), findsOneWidget);
+  });
+
+  testWidgets('AllSongsTab batch selection deletes only checked songs', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final storage = _MemoryStorageService(List<Song>.generate(3, _song));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _allSongsOverrides(storage, null),
+        child: _app(child: const Scaffold(body: AllSongsTab())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('批量选择'));
+    await tester.pumpAndSettle();
+    expect(find.text('已选 0 首'), findsOneWidget);
+
+    await tester.tap(find.text('Song 000'));
+    await tester.pumpAndSettle();
+    expect(find.text('已选 1 首'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('从曲库移除'));
+    await tester.pumpAndSettle();
+    expect(find.text('批量移除'), findsOneWidget);
+    await tester.tap(find.text('确认移除'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Song 000'), findsNothing);
+    expect(find.byType(SongTile), findsNWidgets(2));
+    expect(storage.getAllSongs().map((s) => s.id), ['song-1', 'song-2']);
+  });
+
+  testWidgets('AllSongsTab select-all toggles off without leaving selection', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final storage = _MemoryStorageService(List<Song>.generate(3, _song));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _allSongsOverrides(storage, null),
+        child: _app(child: const Scaffold(body: AllSongsTab())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('批量选择'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('全选'));
+    await tester.pumpAndSettle();
+    expect(find.text('已选 3 首'), findsOneWidget);
+    expect(find.byTooltip('取消全选'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('取消全选'));
+    await tester.pumpAndSettle();
+    expect(find.text('已选 0 首'), findsOneWidget);
+    expect(find.byTooltip('全选'), findsOneWidget);
+
+    // 取消全选后仍然可以再次全选。
+    await tester.tap(find.byTooltip('全选'));
+    await tester.pumpAndSettle();
+    expect(find.text('已选 3 首'), findsOneWidget);
+  });
+
+  testWidgets('AllSongsTab has no pull-to-refresh', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final storage = _MemoryStorageService(List<Song>.generate(3, _song));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _allSongsOverrides(storage, null),
+        child: _app(child: const Scaffold(body: AllSongsTab())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RefreshIndicator), findsNothing);
+  });
 
   testWidgets('QQ discovery list scrolls its final content above MiniPlayer', (
     tester,

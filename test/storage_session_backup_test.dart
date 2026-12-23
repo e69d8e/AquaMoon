@@ -159,6 +159,49 @@ void main() {
     });
   });
 
+  group('通知栏播放器设置持久化', () {
+    late Directory tempDir;
+    late StorageService storage;
+
+    setUp(() async {
+      tempDir = await Directory.systemTemp.createTemp(
+        'hive_notification_test_',
+      );
+      storage = StorageService();
+      await storage.init(tempDir.path);
+    });
+
+    tearDown(() async {
+      await Hive.close();
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    test('水墨自定义通知默认关闭，显式开启的选择跨备份保留', () async {
+      expect(storage.getCustomNotificationEnabled(), isFalse);
+
+      await storage.saveCustomNotificationEnabled(true);
+      expect(storage.getCustomNotificationEnabled(), isTrue);
+
+      final backup = storage.exportBackup();
+      await storage.saveCustomNotificationEnabled(false);
+      await storage.restoreBackup(backup);
+      expect(storage.getCustomNotificationEnabled(), isTrue);
+
+      await storage.saveCustomNotificationEnabled(false);
+      expect(storage.getCustomNotificationEnabled(), isFalse);
+    });
+
+    test('水墨自定义通知遇到脏数据时退回默认关闭', () async {
+      await storage.restoreBackup({
+        'format': 'aquamoon-backup',
+        'settings': {'custom_notification_enabled': 'yes'},
+      });
+      expect(storage.getCustomNotificationEnabled(), isFalse);
+    });
+  });
+
   group('数据备份与恢复', () {
     late Directory tempDir;
     late StorageService storage;

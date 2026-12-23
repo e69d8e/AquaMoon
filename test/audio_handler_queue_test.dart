@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:aquamoon/core/audio/audio_player_handler.dart';
 import 'package:aquamoon/models/playback_mode.dart';
 import 'package:aquamoon/models/song.dart';
 
@@ -163,6 +164,65 @@ void main() {
 
       mode = mode.next();
       expect(mode, PlaybackMode.sequence);
+    });
+  });
+
+  group('skipToPrevious index resolution', () {
+    test('first track never restarts in sequence mode', () {
+      expect(
+        resolvePreviousIndex(
+          currentIndex: 0,
+          playlistLength: 3,
+          playbackMode: PlaybackMode.sequence,
+        ),
+        isNull,
+      );
+    });
+
+    test('repeatAll wraps from the first track to the last', () {
+      expect(
+        resolvePreviousIndex(
+          currentIndex: 0,
+          playlistLength: 3,
+          playbackMode: PlaybackMode.repeatAll,
+        ),
+        2,
+      );
+    });
+
+    test('normal tracks go to the previous one', () {
+      expect(
+        resolvePreviousIndex(
+          currentIndex: 2,
+          playlistLength: 3,
+          playbackMode: PlaybackMode.sequence,
+        ),
+        1,
+      );
+    });
+
+    test('repeatOne and shuffle at the first track stay put', () {
+      for (final mode in [PlaybackMode.repeatOne, PlaybackMode.shuffle]) {
+        expect(
+          resolvePreviousIndex(
+            currentIndex: 0,
+            playlistLength: 3,
+            playbackMode: mode,
+          ),
+          isNull,
+        );
+      }
+    });
+
+    test('empty queue has no previous track', () {
+      expect(
+        resolvePreviousIndex(
+          currentIndex: 0,
+          playlistLength: 0,
+          playbackMode: PlaybackMode.repeatAll,
+        ),
+        isNull,
+      );
     });
   });
 }

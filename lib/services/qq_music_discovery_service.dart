@@ -808,7 +808,9 @@ class QQMusicDiscoveryService {
       throw QQMusicDiscoveryException(
           'QQ 音乐接口返回 HTTP ${response.statusCode}');
     }
-    return _decode(response.body);
+    // 直接解码字节，避免 QQ 接口返回畸形 Content-Type（如末尾多分号）时
+    // package:http 解析 header 失败。
+    return _decode(utf8.decode(response.bodyBytes, allowMalformed: true));
   }
 
   Future<Map<String, dynamic>> _postMusicu(
@@ -831,7 +833,8 @@ class QQMusicDiscoveryService {
       throw QQMusicDiscoveryException(
           'QQ 音乐接口返回 HTTP ${response.statusCode}');
     }
-    return _decode(response.body);
+    // 同上：musicu 接口的 Content-Type 可能为 `text/plain; charset=utf-8;`。
+    return _decode(utf8.decode(response.bodyBytes, allowMalformed: true));
   }
 
   /// 兼容 plain JSON 与 `callback({...})` JSONP 外壳。

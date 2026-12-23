@@ -25,7 +25,8 @@ class StorageService {
   static const String _settingsBoxName = 'soundcraft_settings';
   static const String _statsBoxName = 'soundcraft_stats';
 
-  static const String _tempCoverMigrationDoneKey = 'temp_cover_migration_v1_done';
+  static const String _tempCoverMigrationDoneKey =
+      'temp_cover_migration_v1_done';
 
   late Box _songsBox;
   late Box _playlistsBox;
@@ -379,7 +380,10 @@ class StorageService {
 
   /// 下载完成后是否自动把文件登记进曲库。
   bool getQQMusicDownloadAddToLibrary() {
-    final v = _settingsBox.get('qq_music_download_add_to_library', defaultValue: true);
+    final v = _settingsBox.get(
+      'qq_music_download_add_to_library',
+      defaultValue: true,
+    );
     return v is bool ? v : true;
   }
 
@@ -553,6 +557,43 @@ class StorageService {
     await _settingsBox.put('playback_mode', mode.name);
   }
 
+  // --- 曲库 / 收藏排序偏好与手动顺序 ---
+
+  /// 已保存的曲库排序字段名（`SongSortType.name`），未保存过时为 null。
+  String? getSongSortTypeName() => _settingsBox.get('song_sort_type') as String?;
+
+  Future<void> saveSongSortTypeName(String name) async {
+    await _settingsBox.put('song_sort_type', name);
+  }
+
+  bool getSongSortAscending() =>
+      _settingsBox.get('song_sort_ascending', defaultValue: false) == true;
+
+  Future<void> saveSongSortAscending(bool ascending) async {
+    await _settingsBox.put('song_sort_ascending', ascending);
+  }
+
+  List<String> _getStringListSetting(String key) {
+    final raw = _settingsBox.get(key);
+    if (raw is! List) return const [];
+    return [for (final value in raw) value.toString()];
+  }
+
+  /// 用户拖动排序后保存的曲库歌曲 id 顺序（空列表 = 未手动排过序）。
+  List<String> getSongManualOrder() => _getStringListSetting('song_manual_order');
+
+  Future<void> saveSongManualOrder(List<String> songIds) async {
+    await _settingsBox.put('song_manual_order', songIds);
+  }
+
+  /// 用户拖动排序后保存的收藏歌曲 id 顺序（空列表 = 未手动排过序）。
+  List<String> getFavoritesManualOrder() =>
+      _getStringListSetting('favorites_manual_order');
+
+  Future<void> saveFavoritesManualOrder(List<String> songIds) async {
+    await _settingsBox.put('favorites_manual_order', songIds);
+  }
+
   String? getLastPlayedSongId() {
     return _settingsBox.get('last_played_song_id') as String?;
   }
@@ -693,14 +734,14 @@ class StorageService {
     await _settingsBox.put('auto_check_updates', enabled);
   }
 
-  /// 水墨专属通知栏（自定义 RemoteViews 通知）开关，默认开启。
-  /// 关闭后仅保留系统原生媒体通知（锁屏/控制中心/蓝牙）。
+  /// 水墨专属通知栏（自定义 RemoteViews 通知）开关，默认关闭。
+  /// 默认仅使用系统原生媒体通知（锁屏/控制中心/蓝牙）；已保存的显式选择不变。
   bool getCustomNotificationEnabled() {
     final v = _settingsBox.get(
       'custom_notification_enabled',
-      defaultValue: true,
+      defaultValue: false,
     );
-    return v is bool ? v : true;
+    return v is bool ? v : false;
   }
 
   Future<void> saveCustomNotificationEnabled(bool enabled) async {

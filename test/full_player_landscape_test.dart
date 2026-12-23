@@ -122,8 +122,8 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.byType(LyricsView), findsOneWidget);
-    expect(find.text('封面'), findsNothing);
-    expect(find.text('歌词'), findsNothing);
+    expect(find.byKey(const ValueKey('player_page_mode_cover')), findsNothing);
+    expect(find.byKey(const ValueKey('player_page_mode_lyrics')), findsNothing);
 
     _expectPinnedPlayVisible(tester, 411);
     final subtitle = find.text('AquaMoon · 响应式播放器');
@@ -190,8 +190,8 @@ void main() {
     await _pumpFullPlayer(tester, const Size(390, 844));
 
     expect(tester.takeException(), isNull);
-    expect(find.text('封面'), findsOneWidget);
-    expect(find.text('歌词'), findsOneWidget);
+    expect(find.byKey(const ValueKey('player_page_mode_cover')), findsOneWidget);
+    expect(find.byKey(const ValueKey('player_page_mode_lyrics')), findsOneWidget);
     expect(find.byType(LyricsView), findsNothing);
     expect(find.byTooltip('播放'), findsOneWidget);
   });
@@ -201,8 +201,8 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.byType(LyricsView), findsOneWidget);
-    expect(find.text('封面'), findsNothing);
-    expect(find.text('歌词'), findsNothing);
+    expect(find.byKey(const ValueKey('player_page_mode_cover')), findsNothing);
+    expect(find.byKey(const ValueKey('player_page_mode_lyrics')), findsNothing);
     expect(find.byTooltip('播放'), findsOneWidget);
   });
 }

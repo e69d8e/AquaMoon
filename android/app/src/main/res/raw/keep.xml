@@ -1,3 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Resources looked up by name at runtime are invisible to the resource shrinker.
+  audio_service builds its notification action buttons from the
+  `drawable/audio_service_*` strings. If they are stripped in release,
+  NotificationCompat.Action throws "You must specify an icon resource id to
+  build a CustomAction" and the media notification never appears.
+-->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/ic_stat_music" />
+    tools:keep="@drawable/ic_stat_music,@drawable/audio_service_*" />
