@@ -363,6 +363,8 @@ class _HomePageState extends ConsumerState<HomePage>
         ),
         bottomNavigationBar: GlassContainer(
           blurSigma: 26,
+          // 底部导航覆盖在列表上方，滚动时每帧重新模糊的收益远低于成本。
+          enableBlur: false,
           tint: theme.colorScheme.surface.withValues(
             alpha: isLight ? 0.80 : 0.72,
           ),

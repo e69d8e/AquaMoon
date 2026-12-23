@@ -391,6 +391,77 @@ void main() {
     expect(find.text('已选 3 首'), findsOneWidget);
   });
 
+  testWidgets('AllSongsTab reorder mode scroll does not collapse search bar', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final storage = _MemoryStorageService(List<Song>.generate(30, _song));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _allSongsOverrides(storage, null),
+        child: _app(child: const Scaffold(body: AllSongsTab())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final expandedHeight = tester
+        .getSize(find.byType(CollapsibleSection))
+        .height;
+    expect(expandedHeight, greaterThan(60));
+
+    // 基线：普通模式下向下滚动会把搜索区折叠（高度收为 0）。
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(CollapsibleSection)).height, 0);
+
+    // 回到顶部重新展开搜索区，再进入拖动排序。
+    tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(ListView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position
+        .jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(find.byType(CollapsibleSection)).height,
+      expandedHeight,
+    );
+
+    await tester.tap(find.byTooltip('拖动排序'));
+    await tester.pumpAndSettle();
+    expect(find.text('拖动歌曲右侧手柄调整顺序'), findsOneWidget);
+
+    final reorderScrollable = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byType(ReorderableListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    reorderScrollable.position.jumpTo(300);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+
+    // 退出排序后搜索区应仍保持展开，而不是被滚动折叠。
+    expect(find.byType(CollapsibleSection), findsOneWidget);
+    expect(
+      tester.getSize(find.byType(CollapsibleSection)).height,
+      expandedHeight,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('AllSongsTab has no pull-to-refresh', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;

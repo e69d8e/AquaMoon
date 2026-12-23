@@ -63,9 +63,9 @@ class _AllSongsTabState extends ConsumerState<AllSongsTab>
     final delta = offset - _lastScrollOffset;
     _lastScrollOffset = offset;
 
-    // 多选模式下顶部换成操作栏，搜索框本就不可见，不参与折叠。
+    // 多选 / 拖动排序模式下顶部换成操作栏，搜索框本就不可见，不参与折叠。
     // 定位滚动会改变列表位置，但不能同时折叠搜索栏、改变视口中心。
-    if (_selectionMode || _isLocating) return;
+    if (_selectionMode || _reorderMode || _isLocating) return;
 
     if (offset <= 12) {
       _setSearchCollapsed(false);

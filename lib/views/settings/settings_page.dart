@@ -1379,7 +1379,9 @@ class _QQMusicDownloadCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final settings = ref.watch(qqMusicDownloadSettingsProvider);
     final downloadState = ref.watch(qqMusicDownloadProvider);
-    final hasCookie = ref.watch(qqMusicFavoritesProvider).config.hasCookie;
+    final hasCookie = ref.watch(
+      qqMusicFavoritesProvider.select((s) => s.config.hasCookie),
+    );
     final activeTasks = downloadState.activeTasks;
 
     return Card(

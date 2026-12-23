@@ -90,6 +90,8 @@ class MiniPlayer extends ConsumerWidget {
             child: GlassContainer(
               borderRadius: BorderRadius.circular(18),
               blurSigma: 26,
+              // MiniPlayer 常驻列表上方，关闭实时模糊避免每帧 BackdropFilter。
+              enableBlur: false,
               tint: theme.colorScheme.surface.withValues(
                 alpha: isLight ? 0.84 : 0.76,
               ),
