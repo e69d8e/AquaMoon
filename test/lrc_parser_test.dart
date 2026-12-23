@@ -74,6 +74,17 @@ void main() {
       expect(LrcParser.findCurrentIndex(lines, const Duration(seconds: 30)), equals(2));
     });
 
+    test('parses time tags with a trailing negative revision suffix', () {
+      const lrc = '[00:00.00-1] 作曲 : Damien St. Clair\n[00:05.50-2] Hello world';
+
+      final lines = LrcParser.parse(lrc);
+      expect(lines.length, equals(2));
+      expect(lines[0].time, equals(Duration.zero));
+      expect(lines[0].text, equals('作曲 : Damien St. Clair'));
+      expect(lines[1].time, equals(const Duration(seconds: 5, milliseconds: 500)));
+      expect(lines[1].text, equals('Hello world'));
+    });
+
     test('handles empty or null LRC gracefully', () {
       expect(LrcParser.parse(null), isEmpty);
       expect(LrcParser.parse('   '), isEmpty);

@@ -4,7 +4,9 @@ class LrcParser {
   // Regex for standard [00:12.34] or [00:12.345] or [00:12] tags.
   // Minutes allow 3 digits: audiobooks / DJ mixes exceed 99 minutes and
   // [100:00.00] used to be dropped from the lyrics entirely.
-  static final RegExp _squareTimeRegex = RegExp(r'\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]');
+  // Some online lyric sources append a negative revision suffix to a
+  // timestamp (e.g. [00:00.00-1]); accept it instead of dropping the line.
+  static final RegExp _squareTimeRegex = RegExp(r'\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?(?:-\d+)?\]');
   // Regex for enhanced word-by-word <00:12.345> or <00:12.34> tags (QQ Music / KRC / YRC format)
   static final RegExp _angleTimeRegex = RegExp(r'<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>');
   // Regex for metadata tags like [ti:Title], [ar:Artist], [al:Album], [by:...]
